@@ -133,7 +133,7 @@ function renderGallery(gallery, folder) {
   const photosMarkup = photos.length
     ? `<section class="grid">${photos.map((photo, index) => {
         const isFavorite = favorites.has(photo.id);
-        const sizeClass = index % 8 === 0 ? 'tile-featured' : index % 6 === 2 ? 'tile-tall' : index % 5 === 1 ? 'tile-wide' : '';
+        const sizeClass = index % 10 === 0 ? 'tile-featured' : index % 7 === 2 ? 'tile-tall' : index % 9 === 4 ? 'tile-wide' : '';
         const cdnThumb = photo.thumbnailLink.replace(/=s\\d+$/, '=w640');
         const thumb = cdnThumb || imageUrl(photo.id, 640, photo.resourceKey || folder.resourceKey);
         const fallback = new URL(originalUrl(photo.id, photo.resourceKey || folder.resourceKey));
