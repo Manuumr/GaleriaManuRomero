@@ -1,26 +1,106 @@
-const app=document.querySelector('#app');
-const params=new URLSearchParams(location.search);
-const slug=params.get('g');
-const asset=(id,w=900)=>`https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w${w}`;
-const original=(id)=>`https://drive.google.com/uc?export=download&id=${encodeURIComponent(id)}`;
-const esc=(s)=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function showError(message){app.innerHTML=`<p class="state">${esc(message)}</p>`}
-if(!slug||!/^[a-zA-Z0-9_-]{8,80}$/.test(slug))showError('Enlace de galería no válido.');
-else fetch(`./galleries/${encodeURIComponent(slug)}.json`,{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('notfound');return r.json()}).then(data=>render(data)).catch(()=>showError('No se pudo abrir esta galería. Comprueba el enlace o pide uno nuevo.'));
-function render(data){
- document.title=`${data.name} | Manu Romero`;
- const photos=data.photos||[];
- if(!photos.length)return showError('Esta galería todavía no tiene fotografías.');
- app.innerHTML=`<section class="hero"><p class="eyebrow">Galería</p><h1>${esc(data.name)}</h1><p class="count">${photos.length} fotografías</p></section><div class="tools"><span>Selecciona fotos para descargarlas</span><button id="all">Seleccionar todas</button></div><section class="grid">${photos.map((p,i)=>`<button class="tile" data-index="${i}" aria-label="Abrir fotografía ${i+1}"><img loading="lazy" decoding="async" src="${esc(asset(p.id,700))}" alt="${esc(p.name)}"><span class="pick">✓</span></button>`).join('')}</section><div class="selection" id="selection" hidden><span id="selected-count"></span><button id="download-selected">Descargar seleccionadas</button><a id="download-all" href="${esc(data.driveFolderUrl)}" target="_blank" rel="noopener">Ver y descargar originales en Drive</a></div><div class="viewer" id="viewer" hidden><div class="viewerbar"><span id="position"></span><button id="close">Cerrar</button></div><img id="large" alt=""><div class="controls"><button id="prev">←</button><a id="single" download>Descargar original</a><button id="next">→</button></div></div>`;
- const selected=new Set();let current=0;
- const tiles=[...document.querySelectorAll('.tile')];
- function update(){document.querySelector('#selected-count').textContent=`${selected.size} seleccionada${selected.size===1?'':'s'}`;document.querySelector('#selection').hidden=!selected.size;tiles.forEach((b,i)=>b.classList.toggle('chosen',selected.has(i)))}
- function open(i){current=i;const p=photos[i];document.querySelector('#large').src=asset(p.id,2400);document.querySelector('#position').textContent=`${i+1} / ${photos.length}`;document.querySelector('#single').href=original(p.id);document.querySelector('#viewer').hidden=false}
- tiles.forEach((b,i)=>b.addEventListener('click',e=>{if(e.target.closest('.pick')){selected.has(i)?selected.delete(i):selected.add(i);update()}else open(i)}));
- document.querySelector('#all').onclick=()=>{if(selected.size===photos.length)selected.clear();else photos.forEach((_,i)=>selected.add(i));update()};
- document.querySelector('#download-selected').onclick=()=>{[...selected].forEach((i,n)=>setTimeout(()=>{const a=document.createElement('a');a.href=original(photos[i].id);a.download=photos[i].name;document.body.append(a);a.click();a.remove()},n*350))};
- document.querySelector('#close').onclick=()=>document.querySelector('#viewer').hidden=true;
- document.querySelector('#prev').onclick=()=>open((current+photos.length-1)%photos.length);
- document.querySelector('#next').onclick=()=>open((current+1)%photos.length);
- document.addEventListener('keydown',e=>{if(document.querySelector('#viewer').hidden)return;if(e.key==='Escape')document.querySelector('#viewer').hidden=true;if(e.key==='ArrowLeft')document.querySelector('#prev').click();if(e.key==='ArrowRight')document.querySelector('#next').click()});
+const app = document.querySelector('#app');
+const params = new URLSearchParams(location.search);
+const apiKey = window.GALLERY_CONFIG?.apiKey || '';
+const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[char]));
+
+function parseDriveFolder(value) {
+  const text = String(value || '').trim();
+  const match = text.match(/\/folders\/([a-zA-Z0-9_-]+)/) || text.match(/^([a-zA-Z0-9_-]{10,})$/);
+  if (!match) return null;
+  let resourceKey = '';
+  try { resourceKey = new URL(text).searchParams.get('resourcekey') || ''; } catch {}
+  return { id: match[1], resourceKey };
 }
+
+function showStart(error = '') {
+  app.innerHTML = `<section class="hero"><p class="eyebrow">Manu Romero</p><h1>Galerías para clientes</h1><p class="count">Introduce el enlace de una carpeta compartida de Google Drive para abrir la galería.</p></section><form class="start" id="open-form"><label for="drive-link">Enlace de la carpeta de Drive</label><input id="drive-link" type="url" required placeholder="https://drive.google.com/drive/folders/…"><button type="submit">Abrir galería</button><p class="form-error" id="form-error">${escapeHtml(error)}</p></form>`;
+  document.querySelector('#open-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const folder = parseDriveFolder(document.querySelector('#drive-link').value);
+    if (!folder) { document.querySelector('#form-error').textContent = 'Pega el enlace de una carpeta de Drive válido.'; return; }
+    const query = new URLSearchParams({ folder: folder.id });
+    if (folder.resourceKey) query.set('rk', folder.resourceKey);
+    location.search = query.toString();
+  });
+}
+
+async function driveJson(url, folder) {
+  const headers = folder.resourceKey ? { 'X-Goog-Drive-Resource-Keys': `${folder.id}/${folder.resourceKey}` } : {};
+  const response = await fetch(url, { headers });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error?.message || `Google Drive respondió ${response.status}.`);
+  return data;
+}
+
+async function loadGallery(folder) {
+  if (!apiKey || apiKey === 'PEGA_AQUI_TU_CLAVE_DE_API') throw new Error('Falta configurar la clave pública restringida de Google Drive en site/config.js.');
+  const metadataUrl = new URL(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(folder.id)}`);
+  metadataUrl.search = new URLSearchParams({ fields: 'id,name,mimeType', supportsAllDrives: 'true', key: apiKey }).toString();
+  const metadata = await driveJson(metadataUrl, folder);
+  if (metadata.mimeType !== 'application/vnd.google-apps.folder') throw new Error('El enlace no corresponde a una carpeta de Drive.');
+  const photos = [];
+  let pageToken = '';
+  do {
+    const query = new URLSearchParams({
+      q: `'${folder.id}' in parents and trashed=false`,
+      fields: 'nextPageToken,files(id,name,mimeType,resourceKey,imageMediaMetadata(width,height))',
+      pageSize: '1000', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true', key: apiKey,
+    });
+    if (pageToken) query.set('pageToken', pageToken);
+    if (folder.resourceKey) query.set('resourceKey', folder.resourceKey);
+    const page = await driveJson(`https://www.googleapis.com/drive/v3/files?${query}`, folder);
+    for (const file of page.files || []) {
+      if (!file.mimeType?.startsWith('image/')) continue;
+      photos.push({ id: file.id, name: file.name, resourceKey: file.resourceKey || '', width: file.imageMediaMetadata?.width || 4, height: file.imageMediaMetadata?.height || 3 });
+    }
+    pageToken = page.nextPageToken || '';
+  } while (pageToken);
+  photos.sort((a, b) => a.name.localeCompare(b.name, 'es', { numeric: true, sensitivity: 'base' }));
+  return { name: metadata.name || 'Galería', photos };
+}
+
+function imageUrl(id, width, resourceKey) {
+  const url = new URL('https://drive.google.com/thumbnail');
+  url.searchParams.set('id', id); url.searchParams.set('sz', `w${width}`);
+  if (resourceKey) url.searchParams.set('resourcekey', resourceKey);
+  return url.toString();
+}
+
+function originalUrl(id, resourceKey) {
+  const url = new URL('https://drive.google.com/uc');
+  url.searchParams.set('export', 'download'); url.searchParams.set('id', id);
+  if (resourceKey) url.searchParams.set('resourcekey', resourceKey);
+  return url.toString();
+}
+
+function renderGallery(gallery, folder) {
+  const photos = gallery.photos;
+  document.title = `${gallery.name} | Manu Romero`;
+  if (!photos.length) { app.innerHTML = '<p class="state">Esta carpeta todavía no contiene fotografías compatibles.</p>'; return; }
+  app.innerHTML = `<section class="hero"><p class="eyebrow">Galería</p><h1>${escapeHtml(gallery.name)}</h1><p class="count">${photos.length} fotografías</p></section><div class="tools"><span>Toca una fotografía para ampliarla</span><a class="folder-link" href="https://drive.google.com/drive/folders/${encodeURIComponent(folder.id)}${folder.resourceKey ? `?resourcekey=${encodeURIComponent(folder.resourceKey)}` : ''}" target="_blank" rel="noopener">Ver y descargar originales en Drive</a></div><section class="grid">${photos.map((photo, index) => `<button class="tile" data-index="${index}" aria-label="Abrir fotografía ${index + 1}"><img loading="lazy" decoding="async" src="${escapeHtml(imageUrl(photo.id, 700, photo.resourceKey || folder.resourceKey))}" alt="${escapeHtml(photo.name)}"></button>`).join('')}</section><div class="viewer" id="viewer" hidden><div class="viewerbar"><span id="position"></span><button id="close">Cerrar</button></div><img id="large" alt=""><div class="controls"><button id="prev" aria-label="Anterior">←</button><a id="single" target="_blank" rel="noopener">Descargar original</a><button id="next" aria-label="Siguiente">→</button></div></div>`;
+  let current = 0;
+  const tiles = [...document.querySelectorAll('.tile')];
+  function open(index) {
+    current = index;
+    const photo = photos[index];
+    document.querySelector('#large').src = imageUrl(photo.id, 2400, photo.resourceKey || folder.resourceKey);
+    document.querySelector('#large').alt = photo.name;
+    document.querySelector('#position').textContent = `${index + 1} / ${photos.length}`;
+    document.querySelector('#single').href = originalUrl(photo.id, photo.resourceKey || folder.resourceKey);
+    document.querySelector('#viewer').hidden = false;
+  }
+  tiles.forEach((tile, index) => tile.addEventListener('click', () => open(index)));
+  document.querySelector('#close').onclick = () => { document.querySelector('#viewer').hidden = true; document.querySelector('#large').src = ''; };
+  document.querySelector('#prev').onclick = () => open((current + photos.length - 1) % photos.length);
+  document.querySelector('#next').onclick = () => open((current + 1) % photos.length);
+  document.addEventListener('keydown', (event) => {
+    if (document.querySelector('#viewer').hidden) return;
+    if (event.key === 'Escape') document.querySelector('#close').click();
+    if (event.key === 'ArrowLeft') document.querySelector('#prev').click();
+    if (event.key === 'ArrowRight') document.querySelector('#next').click();
+  });
+}
+
+const folder = parseDriveFolder(params.get('folder') || '');
+if (!folder) showStart();
+else loadGallery({ ...folder, resourceKey: params.get('rk') || folder.resourceKey }).then((gallery) => renderGallery(gallery, { ...folder, resourceKey: params.get('rk') || folder.resourceKey })).catch((error) => showStart(error.message));
