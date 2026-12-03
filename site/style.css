@@ -373,3 +373,18 @@ footer{
   .viewer a,.viewer button{padding:9px 11px;font-size:13px}
   .viewer .controls{gap:8px}
 }
+/* Safari-friendly gallery layout and refined controls. */
+.hero-gallery{-webkit-mask-image:linear-gradient(to bottom,#000 0%,#000 85%,transparent 100%);mask-image:linear-gradient(to bottom,#000 0%,#000 85%,transparent 100%)}
+.hero-content{padding-bottom:clamp(70px,10vh,120px)}
+.hero-with-cover h1{max-width:900px;font-size:clamp(40px,7vw,88px)}
+.favorite-toggle{top:8px;right:8px;width:28px;height:28px;border-color:rgba(255,255,255,.34);background:rgba(18,20,18,.18);box-shadow:none;backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);color:rgba(255,255,255,.94);font-size:18px}
+.favorite-toggle:hover{transform:scale(1.05);background:rgba(18,20,18,.38)}
+.favorite-toggle.is-favorite{background:rgba(20,22,19,.16);color:#fff}
+.viewerbar #viewer-favorite{width:30px;height:30px;display:grid;place-items:center;padding:0;border-color:transparent;background:transparent;box-shadow:none;color:white;font:22px/1 'DM Sans',sans-serif}
+.viewerbar #viewer-favorite[aria-pressed="true"]{color:white}
+@media(max-width:600px){
+  .hero-gallery{-webkit-mask-image:linear-gradient(to bottom,#000 0%,#000 84%,transparent 100%);mask-image:linear-gradient(to bottom,#000 0%,#000 84%,transparent 100%)}
+  .hero-content{padding-bottom:clamp(68px,9vh,100px)}
+  .hero-with-cover h1{max-width:100%;font-size:clamp(38px,9vw,64px)}
+  .favorite-toggle{top:6px;right:6px;width:26px;height:26px;font-size:17px}
+}
