@@ -69,6 +69,27 @@ function imageUrl(id, width, resourceKey) {
   return url.toString();
 }
 
+function loadDeferredImages() {
+  const images = [...document.querySelectorAll('img[data-src]')];
+  const load = (image) => {
+    if (!image.dataset.src) return;
+    image.src = image.dataset.src;
+    image.removeAttribute('data-src');
+  };
+  if (!('IntersectionObserver' in window)) {
+    images.forEach(load);
+    return;
+  }
+  const observer = new IntersectionObserver((entries, instance) => {
+    entries.forEach((entry) => {
+      if (!entry.isIntersecting) return;
+      load(entry.target);
+      instance.unobserve(entry.target);
+    });
+  }, { rootMargin: '500px 0px' });
+  images.forEach((image) => observer.observe(image));
+}
+
 function originalUrl(id, resourceKey) {
   const url = new URL('https://drive.google.com/uc');
   url.searchParams.set('export', 'download'); url.searchParams.set('id', id);
@@ -94,10 +115,11 @@ function renderGallery(gallery, folder) {
   const photosMarkup = photos.length
     ? `<section class="grid">${photos.map((photo, index) => {
         const isFavorite = favorites.has(photo.id);
-        return `<article class="tile"><button class="photo-open" data-index="${index}" aria-label="Abrir fotografía ${index + 1}"><img loading="lazy" decoding="async" src="${escapeHtml(imageUrl(photo.id, 700, photo.resourceKey || folder.resourceKey))}" alt="${escapeHtml(photo.name)}"></button><button class="favorite-toggle${isFavorite ? ' is-favorite' : ''}" type="button" data-favorite-index="${index}" aria-label="${isFavorite ? 'Quitar de favoritos' : 'Añadir a favoritos'}: ${escapeHtml(photo.name)}" aria-pressed="${isFavorite}"><span aria-hidden="true">${isFavorite ? '♥' : '♡'}</span></button></article>`;
+        return `<article class="tile"><button class="photo-open" data-index="${index}" aria-label="Abrir fotografía ${index + 1}"><img width="${photo.width}" height="${photo.height}" decoding="async" data-src="${escapeHtml(imageUrl(photo.id, 700, photo.resourceKey || folder.resourceKey))}" alt="${escapeHtml(photo.name)}"></button><button class="favorite-toggle${isFavorite ? ' is-favorite' : ''}" type="button" data-favorite-index="${index}" aria-label="${isFavorite ? 'Quitar de favoritos' : 'Añadir a favoritos'}: ${escapeHtml(photo.name)}" aria-pressed="${isFavorite}"><span aria-hidden="true">${isFavorite ? '♥' : '♡'}</span></button></article>`;
       }).join('')}</section>`
     : '<p class="empty-photos">La portada está lista. Esta carpeta todavía no tiene más fotografías.</p>';
   app.innerHTML = `${coverMarkup}<div class="gallery-actions"><a class="folder-link" href="https://drive.google.com/drive/folders/${encodeURIComponent(folder.id)}${folder.resourceKey ? `?resourcekey=${encodeURIComponent(folder.resourceKey)}` : ''}" target="_blank" rel="noopener">Ver y descargar originales en Drive</a></div>${photosMarkup}<div class="viewer" id="viewer" hidden><div class="viewerbar"><span id="position"></span><button id="viewer-favorite" type="button"></button><button id="close">Cerrar</button></div><img id="large" alt=""><div class="controls"><button id="prev" aria-label="Anterior">←</button><a id="single" target="_blank" rel="noopener">Descargar original</a><button id="next" aria-label="Siguiente">→</button></div></div>`;
+  loadDeferredImages();
   let current = 0;
   function updateFavorites() {
     document.querySelectorAll('.favorite-toggle').forEach((button) => {
@@ -114,7 +136,8 @@ function renderGallery(gallery, folder) {
     if (viewerButton && photos.length) {
       const isFavorite = favorites.has(photos[current].id);
       viewerButton.setAttribute('aria-pressed', String(isFavorite));
-      viewerButton.textContent = isFavorite ? '♥ En favoritos' : '♡ Añadir favorito';
+      viewerButton.setAttribute('aria-label', isFavorite ? 'Quitar de favoritos' : 'Añadir a favoritos');
+      viewerButton.textContent = isFavorite ? '♥' : '♡';
     }
   }
   function toggleFavorite(index) {
