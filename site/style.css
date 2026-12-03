@@ -388,3 +388,26 @@ footer{
   .hero-with-cover h1{max-width:100%;font-size:clamp(38px,9vw,64px)}
   .favorite-toggle{top:6px;right:6px;width:26px;height:26px;font-size:17px}
 }
+/* Safari: use a regular grid, avoid column balancing and hide the global header in the image viewer. */
+.top{z-index:4}
+body.viewer-open .top{display:none}
+.viewer{z-index:20;grid-template-rows:auto minmax(0,1fr) auto}
+.viewer img{width:auto;height:auto;max-width:100%;max-height:100%;min-height:0}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:clamp(54px,7vw,92px);grid-auto-flow:dense;column-count:initial;column-gap:14px;row-gap:14px}
+.tile{width:auto;margin:0;min-width:0;aspect-ratio:auto;grid-column:span 1;grid-row:span 2}
+.tile-featured{grid-column:span 2;grid-row:span 3}
+.tile-tall{grid-row:span 4}
+.tile-wide{grid-column:span 2;grid-row:span 2}
+.tile .photo-open{width:100%;height:100%}
+.tile img{width:100%;height:100%;object-fit:cover}
+.tile img.image-error{visibility:hidden}
+@media(max-width:900px){.grid{grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:clamp(60px,10vw,90px)}}
+@media(max-width:600px){
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:clamp(62px,17vw,90px);column-gap:9px;row-gap:9px}
+  .tile{grid-row:span 2}
+  .tile-featured{grid-column:span 2;grid-row:span 3}
+  .tile-tall{grid-column:span 1;grid-row:span 3}
+  .tile-wide{grid-column:span 2;grid-row:span 2}
+  .viewer{padding:10px;grid-template-rows:auto minmax(0,1fr) auto}
+  .viewer img{max-height:100%;border-radius:8px}
+}
