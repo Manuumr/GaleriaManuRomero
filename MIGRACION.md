@@ -1,21 +1,23 @@
-# Galerías estáticas con Drive y GitHub Pages
+# Google Drive + GitHub Pages
 
-Este prototipo deja los originales en Google Drive y publica una página estática desde GitHub Pages. GitHub Actions usa una cuenta de servicio de solo lectura para generar un manifiesto con los nombres e identificadores de imágenes. El manifiesto se publica como artefacto del sitio y no se guarda en Git. Ninguna clave de Google se entrega al navegador. La web no consulta Drive API durante la navegación.
+La galería es un sitio estático publicado desde GitHub. Cada cliente abre la carpeta de Drive que le compartes. Las fotos y los originales permanecen en Drive: no se copian al repositorio ni se suben a Pages. Al navegar, el navegador pide a Drive un listado y miniaturas reducidas; para descargar un original, el cliente puede abrir la carpeta de Drive.
 
-## Antes de activarlo
+## Configuración inicial
 
-1. Revoca la clave privada que se incluyó en el ZIP anterior y crea una clave nueva para una cuenta de servicio de solo lectura.
-2. Comparte las carpetas con la cuenta de servicio como lector. Para que las fotos se vean y descarguen desde el navegador del cliente, configura su acceso como “Cualquier persona con el enlace: lector”.
-3. Crea un repositorio público en GitHub para usar GitHub Pages sin coste (el repositorio contiene el código y el flujo, no las fotos ni el JSON de galería). Añade `GOOGLE_SERVICE_ACCOUNT_JSON` en Settings → Secrets and variables → Actions. No guardes credenciales ni manifiestos en el repositorio.
-4. Activa GitHub Pages con GitHub Actions como fuente y ejecuta “Publicar galería desde Google Drive”, proporcionando el ID de carpeta, un identificador aleatorio y el título.
-5. El enlace queda con formato `https://<usuario>.github.io/<repositorio>/?g=<identificador>`.
+1. En Google Cloud crea un proyecto, activa Google Drive API y crea una clave de API.
+2. Restricciones de la clave: **Sitios web** y el dominio `https://manuumr.github.io/GaleriaManuRomero/*`; restringe las API permitidas a **Google Drive API**. La clave aparecerá en el código público, así que las restricciones son necesarias. No es una contraseña ni una clave privada de cuenta de servicio.
+3. En `site/config.js`, reemplaza `PEGA_AQUI_TU_CLAVE_DE_API` por la clave restringida.
+4. En Drive, comparte cada carpeta de cliente como **Cualquier persona con el enlace — Lector**. Esto permite que cualquiera que reciba el enlace de galería vea y descargue las fotos.
+5. En GitHub, comprueba que Pages use **GitHub Actions**. Los cambios en `main` publican el sitio automáticamente.
 
-## Límites y privacidad
+La página de inicio tiene un campo para pegar el enlace de Drive. Al abrir la carpeta, la dirección de la barra del navegador es el enlace que se comparte con el cliente. Si Drive incluye `resourcekey` en el enlace, la web lo conserva.
 
-El álbum puede tener casi 1 GB porque las fotografías permanecen en Drive; no se suben a GitHub. El manifiesto publicado contiene metadatos/IDs y enlaces a fotos; por tanto, funciona como galería no listada, no como control de acceso. Cualquier persona que reciba el enlace puede acceder y compartirlo. Las miniaturas y los originales siguen sujetos a disponibilidad, permisos, cuotas y límites de descarga de Google Drive. GitHub Pages tiene límites de uso; no es una garantía de tráfico ilimitado.
+## Coste, capacidad y privacidad
 
-El navegador usa enlaces de descarga individuales de Drive. La descarga de muchas originales a la vez puede requerir que el navegador permita varias descargas; para una experiencia más controlada, usar el enlace a la carpeta de Drive.
+El álbum puede acercarse a 1 GB porque los archivos originales siguen en Drive; ese peso no se sube a GitHub. El sitio HTML se sirve desde GitHub Pages y Google Drive entrega las miniaturas y los originales. Para unas 20 visitas al día no hace falta un sistema de almacenamiento adicional, pero ni Drive ni Pages ofrecen capacidad ilimitada garantizada. Las descargas simultáneas de originales dependen de Drive y de la conexión del cliente.
 
-## Actualizar fotos
+El acceso es **no listado, no autenticado**: quien tenga el enlace puede abrir la galería. Las carpetas deben tener acceso mediante enlace para que la web pueda leerlas. No uses esto para fotografías que requieran control de acceso individual.
 
-Ejecuta de nuevo el flujo para regenerar el manifiesto. El enlace y las fotos no cambian de dirección. La sincronización no copia ni borra imágenes de Drive.
+## Seguridad pendiente
+
+El ZIP anterior incluía una clave privada de cuenta de servicio. Revócala en Google Cloud y elimínala del proyecto. Esta versión no usa esa clave ni una cuenta de servicio; solo necesita la clave de API restringida descrita arriba.
