@@ -25,7 +25,8 @@ function showStart(error = '') {
 }
 
 async function driveJson(url, folder) {
-  const headers = folder.resourceKey ? { 'X-Goog-Drive-Resource-Keys': `${folder.id}/${folder.resourceKey}` } : {};
+  const headers = { 'X-Goog-Api-Key': apiKey };
+  if (folder.resourceKey) headers['X-Goog-Drive-Resource-Keys'] = `${folder.id}/${folder.resourceKey}`;
   const response = await fetch(url, { headers });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error?.message || `Google Drive respondió ${response.status}.`);
@@ -35,7 +36,7 @@ async function driveJson(url, folder) {
 async function loadGallery(folder) {
   if (!apiKey || apiKey === 'PEGA_AQUI_TU_CLAVE_DE_API') throw new Error('Falta configurar la clave pública restringida de Google Drive en site/config.js.');
   const metadataUrl = new URL(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(folder.id)}`);
-  metadataUrl.search = new URLSearchParams({ fields: 'id,name,mimeType', supportsAllDrives: 'true', key: apiKey }).toString();
+  metadataUrl.search = new URLSearchParams({ fields: 'id,name,mimeType', supportsAllDrives: 'true' }).toString();
   const metadata = await driveJson(metadataUrl, folder);
   if (metadata.mimeType !== 'application/vnd.google-apps.folder') throw new Error('El enlace no corresponde a una carpeta de Drive.');
   const photos = [];
@@ -44,7 +45,7 @@ async function loadGallery(folder) {
     const query = new URLSearchParams({
       q: `'${folder.id}' in parents and trashed=false`,
       fields: 'nextPageToken,files(id,name,mimeType,resourceKey,imageMediaMetadata(width,height))',
-      pageSize: '1000', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true', key: apiKey,
+      pageSize: '1000', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true',
     });
     if (pageToken) query.set('pageToken', pageToken);
     if (folder.resourceKey) query.set('resourceKey', folder.resourceKey);
