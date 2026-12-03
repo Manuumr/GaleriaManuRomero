@@ -80,16 +80,50 @@ function renderGallery(gallery, folder) {
   const photos = gallery.photos;
   const cover = gallery.cover;
   document.title = `${gallery.name} | Manu Romero`;
+  const siteTitle = document.querySelector('#gallery-title');
+  if (siteTitle) siteTitle.textContent = gallery.name;
   if (!photos.length && !cover) { app.innerHTML = '<p class="state">Esta carpeta todavía no contiene fotografías compatibles.</p>'; return; }
+  const favoriteStorageKey = `gallery-favorites-${folder.id}`;
+  let favorites = new Set();
+  try { favorites = new Set(JSON.parse(localStorage.getItem(favoriteStorageKey) || '[]')); } catch {}
+  const photoIds = new Set(photos.map((photo) => photo.id));
+  favorites = new Set([...favorites].filter((id) => photoIds.has(id)));
   const coverMarkup = cover
-    ? `<section class="hero hero-gallery hero-with-cover"><img class="cover-image" src="${escapeHtml(imageUrl(cover.id, 2400, cover.resourceKey || folder.resourceKey))}" alt="${escapeHtml(gallery.name)}"><div class="cover-scrim"></div><div class="hero-content"><p class="eyebrow">Galería</p><h1>${escapeHtml(gallery.name)}</h1><p class="count">${photos.length} fotografías</p></div></section>`
-    : `<section class="hero hero-gallery hero-no-cover"><p class="eyebrow">Galería</p><h1>${escapeHtml(gallery.name)}</h1><p class="count">${photos.length} fotografías</p></section>`;
-  const photoGrid = photos.length
-    ? `<section class="grid">${photos.map((photo, index) => `<button class="tile" data-index="${index}" aria-label="Abrir fotografía ${index + 1}"><img loading="lazy" decoding="async" src="${escapeHtml(imageUrl(photo.id, 700, photo.resourceKey || folder.resourceKey))}" alt="${escapeHtml(photo.name)}"></button>`).join('')}</section>`
+    ? `<section class="hero hero-gallery hero-with-cover"><img class="cover-image" src="${escapeHtml(imageUrl(cover.id, 2400, cover.resourceKey || folder.resourceKey))}" alt="${escapeHtml(gallery.name)}"><div class="cover-scrim"></div><div class="hero-content"><p class="eyebrow">Galería</p><h1>${escapeHtml(gallery.name)}</h1><p class="count">${photos.length} fotografías <span aria-hidden="true">·</span> <span id="favorite-count">${favorites.size} favoritas</span></p></div></section>`
+    : `<section class="hero hero-gallery hero-no-cover"><div class="hero-content"><p class="eyebrow">Galería</p><h1>${escapeHtml(gallery.name)}</h1><p class="count">${photos.length} fotografías <span aria-hidden="true">·</span> <span id="favorite-count">${favorites.size} favoritas</span></p></div></section>`;
+  const photosMarkup = photos.length
+    ? `<section class="grid">${photos.map((photo, index) => {
+        const isFavorite = favorites.has(photo.id);
+        return `<article class="tile"><button class="photo-open" data-index="${index}" aria-label="Abrir fotografía ${index + 1}"><img loading="lazy" decoding="async" src="${escapeHtml(imageUrl(photo.id, 700, photo.resourceKey || folder.resourceKey))}" alt="${escapeHtml(photo.name)}"></button><button class="favorite-toggle${isFavorite ? ' is-favorite' : ''}" type="button" data-favorite-index="${index}" aria-label="${isFavorite ? 'Quitar de favoritos' : 'Añadir a favoritos'}: ${escapeHtml(photo.name)}" aria-pressed="${isFavorite}"><span aria-hidden="true">${isFavorite ? '♥' : '♡'}</span></button></article>`;
+      }).join('')}</section>`
     : '<p class="empty-photos">La portada está lista. Esta carpeta todavía no tiene más fotografías.</p>';
-  app.innerHTML = `${coverMarkup}<div class="tools"><span>Toca una fotografía para ampliarla</span><a class="folder-link" href="https://drive.google.com/drive/folders/${encodeURIComponent(folder.id)}${folder.resourceKey ? `?resourcekey=${encodeURIComponent(folder.resourceKey)}` : ''}" target="_blank" rel="noopener">Ver y descargar originales en Drive</a></div>${photoGrid}<div class="viewer" id="viewer" hidden><div class="viewerbar"><span id="position"></span><button id="close">Cerrar</button></div><img id="large" alt=""><div class="controls"><button id="prev" aria-label="Anterior">←</button><a id="single" target="_blank" rel="noopener">Descargar original</a><button id="next" aria-label="Siguiente">→</button></div></div>`;
+  app.innerHTML = `${coverMarkup}<div class="gallery-actions"><a class="folder-link" href="https://drive.google.com/drive/folders/${encodeURIComponent(folder.id)}${folder.resourceKey ? `?resourcekey=${encodeURIComponent(folder.resourceKey)}` : ''}" target="_blank" rel="noopener">Ver y descargar originales en Drive</a></div>${photosMarkup}<div class="viewer" id="viewer" hidden><div class="viewerbar"><span id="position"></span><button id="viewer-favorite" type="button"></button><button id="close">Cerrar</button></div><img id="large" alt=""><div class="controls"><button id="prev" aria-label="Anterior">←</button><a id="single" target="_blank" rel="noopener">Descargar original</a><button id="next" aria-label="Siguiente">→</button></div></div>`;
   let current = 0;
-  const tiles = [...document.querySelectorAll('.tile')];
+  function updateFavorites() {
+    document.querySelectorAll('.favorite-toggle').forEach((button) => {
+      const index = Number(button.dataset.favoriteIndex);
+      const isFavorite = favorites.has(photos[index].id);
+      button.classList.toggle('is-favorite', isFavorite);
+      button.setAttribute('aria-pressed', String(isFavorite));
+      button.setAttribute('aria-label', `${isFavorite ? 'Quitar de favoritos' : 'Añadir a favoritos'}: ${photos[index].name}`);
+      button.innerHTML = `<span aria-hidden="true">${isFavorite ? '♥' : '♡'}</span>`;
+    });
+    const count = document.querySelector('#favorite-count');
+    if (count) count.textContent = `${favorites.size} ${favorites.size === 1 ? 'favorita' : 'favoritas'}`;
+    const viewerButton = document.querySelector('#viewer-favorite');
+    if (viewerButton && photos.length) {
+      const isFavorite = favorites.has(photos[current].id);
+      viewerButton.setAttribute('aria-pressed', String(isFavorite));
+      viewerButton.textContent = isFavorite ? '♥ En favoritos' : '♡ Añadir favorito';
+    }
+  }
+  function toggleFavorite(index) {
+    const id = photos[index].id;
+    if (favorites.has(id)) favorites.delete(id);
+    else favorites.add(id);
+    try { localStorage.setItem(favoriteStorageKey, JSON.stringify([...favorites])); } catch {}
+    updateFavorites();
+  }
   function open(index) {
     current = index;
     const photo = photos[index];
@@ -98,8 +132,11 @@ function renderGallery(gallery, folder) {
     document.querySelector('#position').textContent = `${index + 1} / ${photos.length}`;
     document.querySelector('#single').href = originalUrl(photo.id, photo.resourceKey || folder.resourceKey);
     document.querySelector('#viewer').hidden = false;
+    updateFavorites();
   }
-  tiles.forEach((tile, index) => tile.addEventListener('click', () => open(index)));
+  document.querySelectorAll('.photo-open').forEach((button) => button.addEventListener('click', () => open(Number(button.dataset.index))));
+  document.querySelectorAll('.favorite-toggle').forEach((button) => button.addEventListener('click', () => toggleFavorite(Number(button.dataset.favoriteIndex))));
+  document.querySelector('#viewer-favorite').onclick = () => toggleFavorite(current);
   document.querySelector('#close').onclick = () => { document.querySelector('#viewer').hidden = true; document.querySelector('#large').src = ''; };
   document.querySelector('#prev').onclick = () => open((current + photos.length - 1) % photos.length);
   document.querySelector('#next').onclick = () => open((current + 1) % photos.length);
@@ -109,6 +146,7 @@ function renderGallery(gallery, folder) {
     if (event.key === 'ArrowLeft') document.querySelector('#prev').click();
     if (event.key === 'ArrowRight') document.querySelector('#next').click();
   });
+  updateFavorites();
 }
 
 const folder = parseDriveFolder(params.get('folder') || '');
