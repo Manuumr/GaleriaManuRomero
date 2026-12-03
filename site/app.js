@@ -44,7 +44,7 @@ async function loadGallery(folder) {
   do {
     const query = new URLSearchParams({
       q: `'${folder.id}' in parents and trashed=false`,
-      fields: 'nextPageToken,files(id,name,mimeType,resourceKey,imageMediaMetadata(width,height))',
+      fields: 'nextPageToken,files(id,name,mimeType,resourceKey,thumbnailLink,imageMediaMetadata(width,height))',
       pageSize: '1000', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true',
     });
     if (pageToken) query.set('pageToken', pageToken);
@@ -52,7 +52,7 @@ async function loadGallery(folder) {
     const page = await driveJson(`https://www.googleapis.com/drive/v3/files?${query}`, folder);
     for (const file of page.files || []) {
       if (!file.mimeType?.startsWith('image/')) continue;
-      photos.push({ id: file.id, name: file.name, resourceKey: file.resourceKey || '', width: file.imageMediaMetadata?.width || 4, height: file.imageMediaMetadata?.height || 3 });
+      photos.push({ id: file.id, name: file.name, resourceKey: file.resourceKey || '', thumbnailLink: file.thumbnailLink || '', width: file.imageMediaMetadata?.width || 4, height: file.imageMediaMetadata?.height || 3 });
     }
     pageToken = page.nextPageToken || '';
   } while (pageToken);
@@ -73,23 +73,34 @@ function loadDeferredImages() {
   const images = [...document.querySelectorAll('img[data-src]')];
   let next = 0;
   let active = 0;
-  const maxActive = 5;
+  const maxActive = 3;
+  const startFallback = (image) => {
+    window.clearTimeout(image.loadTimer);
+    if (image.dataset.fallback && !image.dataset.fallbackTried) {
+      image.dataset.fallbackTried = 'true';
+      image.loadTimer = window.setTimeout(() => finish(image, true), 12000);
+      image.src = image.dataset.fallback;
+      return;
+    }
+    finish(image, false);
+  };
+  const finish = (image, success) => {
+    if (image.dataset.finished) return;
+    image.dataset.finished = 'true';
+    window.clearTimeout(image.loadTimer);
+    image.onload = null;
+    image.onerror = null;
+    active -= 1;
+    if (!success) image.classList.add('image-error');
+    loadNext();
+  };
   const loadNext = () => {
     while (active < maxActive && next < images.length) {
       const image = images[next++];
       active += 1;
-      image.onload = image.onerror = null;
-      image.onload = () => { active -= 1; loadNext(); };
-      image.onerror = () => {
-        if (image.dataset.fallback && !image.dataset.fallbackTried) {
-          image.dataset.fallbackTried = 'true';
-          image.src = image.dataset.fallback;
-          return;
-        }
-        active -= 1;
-        image.classList.add('image-error');
-        loadNext();
-      };
+      image.onload = () => finish(image, true);
+      image.onerror = () => startFallback(image);
+      image.loadTimer = window.setTimeout(() => startFallback(image), 12000);
       image.src = image.dataset.src;
       image.removeAttribute('data-src');
     }
@@ -123,7 +134,8 @@ function renderGallery(gallery, folder) {
     ? `<section class="grid">${photos.map((photo, index) => {
         const isFavorite = favorites.has(photo.id);
         const sizeClass = index % 8 === 0 ? 'tile-featured' : index % 6 === 2 ? 'tile-tall' : index % 5 === 1 ? 'tile-wide' : '';
-        const thumb = imageUrl(photo.id, 640, photo.resourceKey || folder.resourceKey);
+        const cdnThumb = photo.thumbnailLink.replace(/=s\\d+$/, '=w640');
+        const thumb = cdnThumb || imageUrl(photo.id, 640, photo.resourceKey || folder.resourceKey);
         const fallback = new URL(originalUrl(photo.id, photo.resourceKey || folder.resourceKey));
         fallback.searchParams.set('export', 'view');
         return `<article class="tile ${sizeClass}"><button class="photo-open" data-index="${index}" aria-label="Abrir fotografía ${index + 1}"><img width="${photo.width}" height="${photo.height}" decoding="async" data-src="${escapeHtml(thumb)}" data-fallback="${escapeHtml(fallback.toString())}" alt="${escapeHtml(photo.name)}"></button><button class="favorite-toggle${isFavorite ? ' is-favorite' : ''}" type="button" data-favorite-index="${index}" aria-label="${isFavorite ? 'Quitar de favoritos' : 'Añadir a favoritos'}: ${escapeHtml(photo.name)}" aria-pressed="${isFavorite}"><span aria-hidden="true">${isFavorite ? '♥' : '♡'}</span></button></article>`;
