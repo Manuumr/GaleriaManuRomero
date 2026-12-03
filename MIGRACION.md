@@ -5,7 +5,7 @@ La galería es un sitio estático publicado desde GitHub. Cada cliente abre la c
 ## Configuración inicial
 
 1. En Google Cloud crea un proyecto, activa Google Drive API y crea una clave de API.
-2. Restricciones de la clave: **Sitios web** y el dominio `https://manuumr.github.io/GaleriaManuRomero/*`; restringe las API permitidas a **Google Drive API**. La clave aparecerá en el código público, así que las restricciones son necesarias. No es una contraseña ni una clave privada de cuenta de servicio.
+2. Restricciones de la clave: **Sitios web** con `https://manuumr.github.io/*`; restringe las API permitidas a **Google Drive API**. La clave aparecerá en el código público, así que las restricciones son necesarias. No es una contraseña ni una clave privada de cuenta de servicio.
 3. En `site/config.js`, reemplaza `PEGA_AQUI_TU_CLAVE_DE_API` por la clave restringida.
 4. En Drive, comparte cada carpeta de cliente como **Cualquier persona con el enlace — Lector**. Esto permite que cualquiera que reciba el enlace de galería vea y descargue las fotos.
 5. En GitHub, comprueba que Pages use **GitHub Actions**. Los cambios en `main` publican el sitio automáticamente.
