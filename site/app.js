@@ -13,7 +13,7 @@ function parseDriveFolder(value) {
 }
 
 function showStart(error = '') {
-  app.innerHTML = `<section class="hero"><p class="eyebrow">Manu Romero</p><h1>Galerías para clientes</h1><p class="count">Introduce el enlace de una carpeta compartida de Google Drive para abrir la galería.</p></section><form class="start" id="open-form"><label for="drive-link">Enlace de la carpeta de Drive</label><input id="drive-link" type="url" required placeholder="https://drive.google.com/drive/folders/…"><button type="submit">Abrir galería</button><p class="form-error" id="form-error">${escapeHtml(error)}</p></form>`;
+  app.innerHTML = `<section class="hero hero-home"><p class="eyebrow">Manu Romero</p><h1>Galerías para clientes</h1><p class="count">Introduce el enlace de una carpeta compartida de Google Drive para abrir la galería.</p></section><form class="start" id="open-form"><label for="drive-link">Enlace de la carpeta de Drive</label><input id="drive-link" type="url" required placeholder="https://drive.google.com/drive/folders/…"><button type="submit">Abrir galería</button><p class="form-error" id="form-error">${escapeHtml(error)}</p></form>`;
   document.querySelector('#open-form').addEventListener('submit', (event) => {
     event.preventDefault();
     const folder = parseDriveFolder(document.querySelector('#drive-link').value);
@@ -57,7 +57,9 @@ async function loadGallery(folder) {
     pageToken = page.nextPageToken || '';
   } while (pageToken);
   photos.sort((a, b) => a.name.localeCompare(b.name, 'es', { numeric: true, sensitivity: 'base' }));
-  return { name: metadata.name || 'Galería', photos };
+  const cover = photos.find((photo) => /^cover(?:\.[^.]+)?$/i.test(photo.name)) || null;
+  const galleryPhotos = cover ? photos.filter((photo) => photo.id !== cover.id) : photos;
+  return { name: metadata.name || 'Galería', photos: galleryPhotos, cover };
 }
 
 function imageUrl(id, width, resourceKey) {
@@ -76,9 +78,16 @@ function originalUrl(id, resourceKey) {
 
 function renderGallery(gallery, folder) {
   const photos = gallery.photos;
+  const cover = gallery.cover;
   document.title = `${gallery.name} | Manu Romero`;
-  if (!photos.length) { app.innerHTML = '<p class="state">Esta carpeta todavía no contiene fotografías compatibles.</p>'; return; }
-  app.innerHTML = `<section class="hero"><p class="eyebrow">Galería</p><h1>${escapeHtml(gallery.name)}</h1><p class="count">${photos.length} fotografías</p></section><div class="tools"><span>Toca una fotografía para ampliarla</span><a class="folder-link" href="https://drive.google.com/drive/folders/${encodeURIComponent(folder.id)}${folder.resourceKey ? `?resourcekey=${encodeURIComponent(folder.resourceKey)}` : ''}" target="_blank" rel="noopener">Ver y descargar originales en Drive</a></div><section class="grid">${photos.map((photo, index) => `<button class="tile" data-index="${index}" aria-label="Abrir fotografía ${index + 1}"><img loading="lazy" decoding="async" src="${escapeHtml(imageUrl(photo.id, 700, photo.resourceKey || folder.resourceKey))}" alt="${escapeHtml(photo.name)}"></button>`).join('')}</section><div class="viewer" id="viewer" hidden><div class="viewerbar"><span id="position"></span><button id="close">Cerrar</button></div><img id="large" alt=""><div class="controls"><button id="prev" aria-label="Anterior">←</button><a id="single" target="_blank" rel="noopener">Descargar original</a><button id="next" aria-label="Siguiente">→</button></div></div>`;
+  if (!photos.length && !cover) { app.innerHTML = '<p class="state">Esta carpeta todavía no contiene fotografías compatibles.</p>'; return; }
+  const coverMarkup = cover
+    ? `<section class="hero hero-gallery hero-with-cover"><img class="cover-image" src="${escapeHtml(imageUrl(cover.id, 2400, cover.resourceKey || folder.resourceKey))}" alt="${escapeHtml(gallery.name)}"><div class="cover-scrim"></div><div class="hero-content"><p class="eyebrow">Galería</p><h1>${escapeHtml(gallery.name)}</h1><p class="count">${photos.length} fotografías</p></div></section>`
+    : `<section class="hero hero-gallery hero-no-cover"><p class="eyebrow">Galería</p><h1>${escapeHtml(gallery.name)}</h1><p class="count">${photos.length} fotografías</p></section>`;
+  const photoGrid = photos.length
+    ? `<section class="grid">${photos.map((photo, index) => `<button class="tile" data-index="${index}" aria-label="Abrir fotografía ${index + 1}"><img loading="lazy" decoding="async" src="${escapeHtml(imageUrl(photo.id, 700, photo.resourceKey || folder.resourceKey))}" alt="${escapeHtml(photo.name)}"></button>`).join('')}</section>`
+    : '<p class="empty-photos">La portada está lista. Esta carpeta todavía no tiene más fotografías.</p>';
+  app.innerHTML = `${coverMarkup}<div class="tools"><span>Toca una fotografía para ampliarla</span><a class="folder-link" href="https://drive.google.com/drive/folders/${encodeURIComponent(folder.id)}${folder.resourceKey ? `?resourcekey=${encodeURIComponent(folder.resourceKey)}` : ''}" target="_blank" rel="noopener">Ver y descargar originales en Drive</a></div>${photoGrid}<div class="viewer" id="viewer" hidden><div class="viewerbar"><span id="position"></span><button id="close">Cerrar</button></div><img id="large" alt=""><div class="controls"><button id="prev" aria-label="Anterior">←</button><a id="single" target="_blank" rel="noopener">Descargar original</a><button id="next" aria-label="Siguiente">→</button></div></div>`;
   let current = 0;
   const tiles = [...document.querySelectorAll('.tile')];
   function open(index) {
