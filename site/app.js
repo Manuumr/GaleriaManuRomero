@@ -119,7 +119,7 @@ function layoutMosaic(photos) {
   const grid = document.querySelector('.grid');
   if (!grid) return;
   const styles = getComputedStyle(grid);
-  const columns = styles.gridTemplateColumns.trim().split(/\\s+/).length;
+  const columns = styles.gridTemplateColumns.trim().split(/ +/).length;
   const gapX = parseFloat(styles.columnGap) || 0;
   const gapY = parseFloat(styles.rowGap) || 0;
   const rowHeight = parseFloat(styles.gridAutoRows) || 8;
