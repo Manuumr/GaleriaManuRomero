@@ -115,6 +115,28 @@ function originalUrl(id, resourceKey) {
   return url.toString();
 }
 
+function layoutMosaic(photos) {
+  const grid = document.querySelector('.grid');
+  if (!grid) return;
+  const styles = getComputedStyle(grid);
+  const columns = styles.gridTemplateColumns.trim().split(/\\s+/).length;
+  const gapX = parseFloat(styles.columnGap) || 0;
+  const gapY = parseFloat(styles.rowGap) || 0;
+  const rowHeight = parseFloat(styles.gridAutoRows) || 8;
+  const columnWidth = (grid.clientWidth - gapX * (columns - 1)) / columns;
+  if (!columnWidth || !columns) return;
+  grid.querySelectorAll('.tile').forEach((tile, index) => {
+    const photo = photos[index];
+    const ratio = photo?.width && photo?.height ? photo.width / photo.height : 1;
+    const columnSpan = columns > 1 && ratio >= 1.38 ? 2 : 1;
+    const tileWidth = columnWidth * columnSpan + gapX * (columnSpan - 1);
+    const tileHeight = tileWidth / ratio;
+    const rowSpan = Math.max(1, Math.ceil((tileHeight + gapY) / (rowHeight + gapY)));
+    tile.style.gridColumn = `span ${columnSpan}`;
+    tile.style.gridRow = `span ${rowSpan}`;
+  });
+}
+
 function renderGallery(gallery, folder) {
   const photos = gallery.photos;
   const cover = gallery.cover;
@@ -133,15 +155,20 @@ function renderGallery(gallery, folder) {
   const photosMarkup = photos.length
     ? `<section class="grid">${photos.map((photo, index) => {
         const isFavorite = favorites.has(photo.id);
-        const sizeClass = index % 10 === 0 ? 'tile-featured' : index % 7 === 2 ? 'tile-tall' : index % 9 === 4 ? 'tile-wide' : '';
         const cdnThumb = photo.thumbnailLink.replace(/=s\\d+$/, '=w640');
         const thumb = cdnThumb || imageUrl(photo.id, 640, photo.resourceKey || folder.resourceKey);
         const fallback = new URL(originalUrl(photo.id, photo.resourceKey || folder.resourceKey));
         fallback.searchParams.set('export', 'view');
-        return `<article class="tile ${sizeClass}"><button class="photo-open" data-index="${index}" aria-label="Abrir fotografía ${index + 1}"><img width="${photo.width}" height="${photo.height}" decoding="async" data-src="${escapeHtml(thumb)}" data-fallback="${escapeHtml(fallback.toString())}" alt="${escapeHtml(photo.name)}"></button><button class="favorite-toggle${isFavorite ? ' is-favorite' : ''}" type="button" data-favorite-index="${index}" aria-label="${isFavorite ? 'Quitar de favoritos' : 'Añadir a favoritos'}: ${escapeHtml(photo.name)}" aria-pressed="${isFavorite}"><span aria-hidden="true">${isFavorite ? '♥' : '♡'}</span></button></article>`;
+        return `<article class="tile"><button class="photo-open" data-index="${index}" aria-label="Abrir fotografía ${index + 1}"><img width="${photo.width}" height="${photo.height}" decoding="async" data-src="${escapeHtml(thumb)}" data-fallback="${escapeHtml(fallback.toString())}" alt="${escapeHtml(photo.name)}"></button><button class="favorite-toggle${isFavorite ? ' is-favorite' : ''}" type="button" data-favorite-index="${index}" aria-label="${isFavorite ? 'Quitar de favoritos' : 'Añadir a favoritos'}: ${escapeHtml(photo.name)}" aria-pressed="${isFavorite}"><span aria-hidden="true">${isFavorite ? '♥' : '♡'}</span></button></article>`;
       }).join('')}</section>`
     : '<p class="empty-photos">La portada está lista. Esta carpeta todavía no tiene más fotografías.</p>';
   app.innerHTML = `${coverMarkup}<div class="gallery-actions"><a class="folder-link" href="https://drive.google.com/drive/folders/${encodeURIComponent(folder.id)}${folder.resourceKey ? `?resourcekey=${encodeURIComponent(folder.resourceKey)}` : ''}" target="_blank" rel="noopener">Ver y descargar originales en Drive</a></div>${photosMarkup}<div class="viewer" id="viewer" hidden><div class="viewerbar"><span id="position"></span><button id="viewer-favorite" type="button"></button><button id="close">Cerrar</button></div><img id="large" alt=""><div class="controls"><button id="prev" aria-label="Anterior">←</button><a id="single" target="_blank" rel="noopener">Descargar original</a><button id="next" aria-label="Siguiente">→</button></div></div>`;
+  layoutMosaic(photos);
+  let mosaicFrame = 0;
+  window.addEventListener('resize', () => {
+    window.cancelAnimationFrame(mosaicFrame);
+    mosaicFrame = window.requestAnimationFrame(() => layoutMosaic(photos));
+  }, { passive: true });
   loadDeferredImages();
   let current = 0;
   function updateFavorites() {
