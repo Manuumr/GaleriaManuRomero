@@ -69,11 +69,10 @@ function imageUrl(id, width, resourceKey) {
   return url.toString();
 }
 
-function loadDeferredImages() {
-  const images = [...document.querySelectorAll('img[data-src]')];
+function loadDeferredImages(images = [...document.querySelectorAll('img[data-src]')]) {
   let next = 0;
   let active = 0;
-  const maxActive = 3;
+  const maxActive = 6;
   const startFallback = (image) => {
     window.clearTimeout(image.loadTimer);
     if (image.dataset.fallback && !image.dataset.fallbackTried) {
@@ -115,6 +114,44 @@ function originalUrl(id, resourceKey) {
   return url.toString();
 }
 
+function arrangeMosaic(photos) {
+  const grid = document.querySelector('.grid');
+  if (!grid) return [];
+  const cards = [...grid.querySelectorAll('.tile')];
+  const columnsCount = window.matchMedia('(max-width: 600px)').matches ? 2
+    : window.matchMedia('(max-width: 900px)').matches ? 3 : 4;
+  const styles = getComputedStyle(grid);
+  const gap = parseFloat(styles.columnGap) || 12;
+  const columnWidth = (grid.clientWidth - gap * (columnsCount - 1)) / columnsCount;
+  const columns = Array.from({ length: columnsCount }, () => {
+    const element = document.createElement('div');
+    element.className = 'mosaic-column';
+    return { element, cards: [], height: 0 };
+  });
+  cards.forEach((card, index) => {
+    const photo = photos[index];
+    const width = photo?.width || 4;
+    const height = photo?.height || 3;
+    const ratio = width / height;
+    const column = columns.reduce((shortest, candidate) =>
+      candidate.height < shortest.height ? candidate : shortest, columns[0]);
+    card.style.aspectRatio = `${width} / ${height}`;
+    column.element.append(card);
+    column.cards.push(card);
+    column.height += columnWidth / ratio + gap;
+  });
+  grid.replaceChildren(...columns.map(column => column.element));
+  const images = [];
+  const rows = Math.max(0, ...columns.map(column => column.cards.length));
+  for (let row = 0; row < rows; row += 1) {
+    for (const column of columns) {
+      const image = column.cards[row]?.querySelector('img[data-src]');
+      if (image) images.push(image);
+    }
+  }
+  return images;
+}
+
 function renderGallery(gallery, folder) {
   const photos = gallery.photos;
   const cover = gallery.cover;
@@ -141,7 +178,13 @@ function renderGallery(gallery, folder) {
       }).join('')}</section>`
     : '<p class="empty-photos">La portada está lista. Esta carpeta todavía no tiene más fotografías.</p>';
   app.innerHTML = `${coverMarkup}<div class="gallery-actions"><a class="folder-link" href="https://drive.google.com/drive/folders/${encodeURIComponent(folder.id)}${folder.resourceKey ? `?resourcekey=${encodeURIComponent(folder.resourceKey)}` : ''}" target="_blank" rel="noopener">Ver y descargar originales en Drive</a></div>${photosMarkup}<div class="viewer" id="viewer" hidden><div class="viewerbar"><span id="position"></span><button id="viewer-favorite" type="button"></button><button id="close">Cerrar</button></div><img id="large" alt=""><div class="controls"><button id="prev" aria-label="Anterior">←</button><a id="single" target="_blank" rel="noopener">Descargar original</a><button id="next" aria-label="Siguiente">→</button></div></div>`;
-  loadDeferredImages();
+  const mosaicImages = arrangeMosaic(photos);
+  let mosaicFrame = 0;
+  window.addEventListener('resize', () => {
+    window.cancelAnimationFrame(mosaicFrame);
+    mosaicFrame = window.requestAnimationFrame(() => arrangeMosaic(photos));
+  }, { passive: true });
+  loadDeferredImages(mosaicImages);
   let current = 0;
   function updateFavorites() {
     document.querySelectorAll('.favorite-toggle').forEach((button) => {
