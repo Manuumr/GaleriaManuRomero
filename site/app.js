@@ -115,28 +115,6 @@ function originalUrl(id, resourceKey) {
   return url.toString();
 }
 
-function layoutMosaic(photos) {
-  const grid = document.querySelector('.grid');
-  if (!grid) return;
-  const styles = getComputedStyle(grid);
-  const columns = styles.gridTemplateColumns.trim().split(/ +/).length;
-  const gapX = parseFloat(styles.columnGap) || 0;
-  const gapY = parseFloat(styles.rowGap) || 0;
-  const rowHeight = parseFloat(styles.gridAutoRows) || 8;
-  const columnWidth = (grid.clientWidth - gapX * (columns - 1)) / columns;
-  if (!columnWidth || !columns) return;
-  grid.querySelectorAll('.tile').forEach((tile, index) => {
-    const photo = photos[index];
-    const ratio = photo?.width && photo?.height ? photo.width / photo.height : 1;
-    const columnSpan = columns > 1 && ratio >= 1.38 ? 2 : 1;
-    const tileWidth = columnWidth * columnSpan + gapX * (columnSpan - 1);
-    const tileHeight = tileWidth / ratio;
-    const rowSpan = Math.max(1, Math.ceil((tileHeight + gapY) / (rowHeight + gapY)));
-    tile.style.gridColumn = `span ${columnSpan}`;
-    tile.style.gridRow = `span ${rowSpan}`;
-  });
-}
-
 function renderGallery(gallery, folder) {
   const photos = gallery.photos;
   const cover = gallery.cover;
@@ -163,12 +141,6 @@ function renderGallery(gallery, folder) {
       }).join('')}</section>`
     : '<p class="empty-photos">La portada está lista. Esta carpeta todavía no tiene más fotografías.</p>';
   app.innerHTML = `${coverMarkup}<div class="gallery-actions"><a class="folder-link" href="https://drive.google.com/drive/folders/${encodeURIComponent(folder.id)}${folder.resourceKey ? `?resourcekey=${encodeURIComponent(folder.resourceKey)}` : ''}" target="_blank" rel="noopener">Ver y descargar originales en Drive</a></div>${photosMarkup}<div class="viewer" id="viewer" hidden><div class="viewerbar"><span id="position"></span><button id="viewer-favorite" type="button"></button><button id="close">Cerrar</button></div><img id="large" alt=""><div class="controls"><button id="prev" aria-label="Anterior">←</button><a id="single" target="_blank" rel="noopener">Descargar original</a><button id="next" aria-label="Siguiente">→</button></div></div>`;
-  layoutMosaic(photos);
-  let mosaicFrame = 0;
-  window.addEventListener('resize', () => {
-    window.cancelAnimationFrame(mosaicFrame);
-    mosaicFrame = window.requestAnimationFrame(() => layoutMosaic(photos));
-  }, { passive: true });
   loadDeferredImages();
   let current = 0;
   function updateFavorites() {
