@@ -208,13 +208,8 @@ async function driveJson(url, folder) {
   return data;
 }
 
-async function loadGallery(folder) {
-  if (!apiKey || apiKey === 'PEGA_AQUI_TU_CLAVE_DE_API') throw new Error('Falta configurar la clave pública restringida de Google Drive en site/config.js.');
-  const metadataUrl = new URL(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(folder.id)}`);
-  metadataUrl.search = new URLSearchParams({ fields: 'id,name,mimeType', supportsAllDrives: 'true' }).toString();
-  const metadata = await driveJson(metadataUrl, folder);
-  if (metadata.mimeType !== 'application/vnd.google-apps.folder') throw new Error('El enlace no corresponde a una carpeta de Drive.');
-  const photos = [];
+async function listFolderContents(folder) {
+  const files = [];
   let pageToken = '';
   do {
     const query = new URLSearchParams({
@@ -223,20 +218,49 @@ async function loadGallery(folder) {
       pageSize: '1000', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true',
     });
     if (pageToken) query.set('pageToken', pageToken);
-    if (folder.resourceKey) query.set('resourceKey', folder.resourceKey);
     const page = await driveJson(`https://www.googleapis.com/drive/v3/files?${query}`, folder);
-    for (const file of page.files || []) {
-      if (!file.mimeType?.startsWith('image/')) continue;
-      photos.push({ id: file.id, name: file.name, resourceKey: file.resourceKey || '', thumbnailLink: file.thumbnailLink || '', width: file.imageMediaMetadata?.width || 4, height: file.imageMediaMetadata?.height || 3 });
-    }
+    files.push(...(page.files || []));
     pageToken = page.nextPageToken || '';
   } while (pageToken);
-  photos.sort((a, b) => a.name.localeCompare(b.name, 'es', { numeric: true, sensitivity: 'base' }));
-  const cover = photos.find((photo) => /^cover(?:\.[^.]+)?$/i.test(photo.name)) || null;
-  const galleryPhotos = cover ? photos.filter((photo) => photo.id !== cover.id) : photos;
-  return { name: metadata.name || 'Galería', photos: galleryPhotos, cover };
+  return files;
 }
 
+function photoFromDriveFile(file, folder) {
+  return { id: file.id, name: file.name, resourceKey: file.resourceKey || '', thumbnailLink: file.thumbnailLink || '', width: file.imageMediaMetadata?.width || 4, height: file.imageMediaMetadata?.height || 3 };
+}
+
+async function loadGallery(folder) {
+  if (!apiKey || apiKey === 'PEGA_AQUI_TU_CLAVE_DE_API') throw new Error('Falta configurar la clave pública restringida de Google Drive en site/config.js.');
+  const metadataUrl = new URL(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(folder.id)}`);
+  metadataUrl.search = new URLSearchParams({ fields: 'id,name,mimeType', supportsAllDrives: 'true' }).toString();
+  const metadata = await driveJson(metadataUrl, folder);
+  if (metadata.mimeType !== 'application/vnd.google-apps.folder') throw new Error('El enlace no corresponde a una carpeta de Drive.');
+
+  const entries = await listFolderContents(folder);
+  const rootPhotos = entries.filter(file => file.mimeType?.startsWith('image/')).map(file => photoFromDriveFile(file, folder));
+  const cover = rootPhotos.find(photo => /^cover(?:\\.[^.]+)?$/i.test(photo.name)) || null;
+  const loosePhotos = rootPhotos.filter(photo => photo.id !== cover?.id);
+  const childFolders = entries.filter(file => file.mimeType === 'application/vnd.google-apps.folder')
+    .sort((a, b) => a.name.localeCompare(b.name, 'es', { numeric: true, sensitivity: 'base' }));
+  const sections = [];
+  if (loosePhotos.length) sections.push({ name: 'General', photos: loosePhotos });
+
+  for (const child of childFolders) {
+    const childFolder = { id: child.id, resourceKey: child.resourceKey || '' };
+    const contents = await listFolderContents(childFolder);
+    const sectionPhotos = contents.filter(file => file.mimeType?.startsWith('image/'))
+      .map(file => photoFromDriveFile(file, childFolder))
+      .sort((a, b) => a.name.localeCompare(b.name, 'es', { numeric: true, sensitivity: 'base' }));
+    if (sectionPhotos.length) sections.push({ name: child.name, photos: sectionPhotos });
+  }
+
+  if (!cover) cover = loosePhotos[0] || sections.flatMap(section => section.photos)[0] || null;
+  if (cover && loosePhotos.some(photo => photo.id === cover.id)) {
+    const general = sections.find(section => section.name === 'General');
+    if (general) general.photos = general.photos.filter(photo => photo.id !== cover.id);
+  }
+  return { name: metadata.name || 'Galería', sections, photos: sections.flatMap(section => section.photos), cover };
+}
 function imageUrl(id, width, resourceKey) {
   const url = new URL('https://drive.google.com/thumbnail');
   url.searchParams.set('id', id); url.searchParams.set('sz', `w${width}`);
@@ -289,8 +313,7 @@ function originalUrl(id, resourceKey) {
   return url.toString();
 }
 
-function arrangeMosaic(photos) {
-  const grid = document.querySelector('.grid');
+function arrangeMosaic(photos, grid = document.querySelector('.grid')) {
   if (!grid) return [];
   const cards = [...grid.querySelectorAll('.tile')];
   const columnsCount = window.matchMedia('(max-width: 600px)').matches ? 2
@@ -330,7 +353,9 @@ function arrangeMosaic(photos) {
 function renderGallery(gallery, folder, preferences = DEFAULT_COVER_SETTINGS) {
   document.body.classList.add('gallery-page');
   const settings = coverSettings(preferences);
-  const photos = gallery.photos;
+  const sections = gallery.sections?.length ? gallery.sections : [{ name: 'Fotografías', photos: gallery.photos }];
+  const photos = sections.flatMap(section => section.photos);
+  photos.forEach((photo, index) => { photo.galleryIndex = index; });
   const cover = gallery.cover;
   document.title = `${gallery.name} | Manu Romero`;
   const siteTitle = document.querySelector('#gallery-title');
@@ -347,14 +372,15 @@ function renderGallery(gallery, folder, preferences = DEFAULT_COVER_SETTINGS) {
     ? `<section class="hero hero-gallery hero-with-cover" ${coverStyle}><img class="cover-image" src="${escapeHtml(imageUrl(cover.id, 2400, cover.resourceKey || folder.resourceKey))}" alt="${escapeHtml(gallery.name)}"><div class="cover-scrim"></div><div class="hero-content"><p class="eyebrow">Galería</p><h1>${escapeHtml(gallery.name)}</h1><p class="count">${photos.length} fotografías <span aria-hidden="true">·</span> <span id="favorite-count">${favorites.size} favoritas</span></p></div></section>`
     : `<section class="hero hero-gallery hero-no-cover" ${coverStyle}><div class="hero-content"><p class="eyebrow">Galería</p><h1>${escapeHtml(gallery.name)}</h1><p class="count">${photos.length} fotografías <span aria-hidden="true">·</span> <span id="favorite-count">${favorites.size} favoritas</span></p></div></section>`;
   const photosMarkup = photos.length
-    ? `<section class="grid">${photos.map((photo, index) => {
+    ? sections.map(section => `<section class="gallery-section"><h2>${escapeHtml(section.name)}</h2><div class="grid">${section.photos.map((photo) => {
         const isFavorite = favorites.has(photo.id);
         const cdnThumb = photo.thumbnailLink.replace(/=s\\d+$/, '=w640');
         const thumb = cdnThumb || imageUrl(photo.id, 640, photo.resourceKey || folder.resourceKey);
         const fallback = new URL(originalUrl(photo.id, photo.resourceKey || folder.resourceKey));
         fallback.searchParams.set('export', 'view');
+        const index = photo.galleryIndex;
         return `<article class="tile"><button class="photo-open" data-index="${index}" aria-label="Abrir fotografía ${index + 1}"><img width="${photo.width}" height="${photo.height}" decoding="async" data-src="${escapeHtml(thumb)}" data-fallback="${escapeHtml(fallback.toString())}" alt="${escapeHtml(photo.name)}"></button><button class="favorite-toggle${isFavorite ? ' is-favorite' : ''}" type="button" data-favorite-index="${index}" aria-label="${isFavorite ? 'Quitar de favoritos' : 'Añadir a favoritos'}: ${escapeHtml(photo.name)}" aria-pressed="${isFavorite}"><span aria-hidden="true">${isFavorite ? '♥' : '♡'}</span></button></article>`;
-      }).join('')}</section>`
+      }).join('')}</div></section>`).join('')
     : '<p class="empty-photos">La portada está lista. Esta carpeta todavía no tiene más fotografías.</p>';
   app.innerHTML = `${coverMarkup}<div class="gallery-actions"><a class="folder-link" href="https://drive.google.com/drive/folders/${encodeURIComponent(folder.id)}${folder.resourceKey ? `?resourcekey=${encodeURIComponent(folder.resourceKey)}` : ''}" target="_blank" rel="noopener">Ver y descargar originales en Drive</a></div>${photosMarkup}<div class="viewer" id="viewer" hidden><div class="viewerbar"><span id="position"></span><button id="viewer-favorite" type="button"></button><button id="close">Cerrar</button></div><img id="large" alt=""><div class="controls"><button id="prev" aria-label="Anterior">←</button><a id="single" target="_blank" rel="noopener">Descargar original</a><button id="next" aria-label="Siguiente">→</button></div></div>`;
   const updateHeader = () => {
@@ -364,7 +390,7 @@ function renderGallery(gallery, folder, preferences = DEFAULT_COVER_SETTINGS) {
   };
   updateHeader();
   window.addEventListener('scroll', updateHeader, { passive: true });
-  const mosaicImages = arrangeMosaic(photos);
+  const mosaicImages = sections.flatMap(section => arrangeMosaic(section.photos, [...document.querySelectorAll('.gallery-section')].find(element => element.querySelector('h2')?.textContent === section.name)?.querySelector('.grid')));
   let mosaicFrame = 0;
   window.addEventListener('resize', () => {
     window.cancelAnimationFrame(mosaicFrame);
