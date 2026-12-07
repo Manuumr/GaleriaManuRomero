@@ -251,7 +251,7 @@ async function loadGallery(folder) {
     const sectionPhotos = contents.filter(file => file.mimeType?.startsWith('image/'))
       .map(file => photoFromDriveFile(file, childFolder))
       .sort((a, b) => a.name.localeCompare(b.name, 'es', { numeric: true, sensitivity: 'base' }));
-    const displayName = child.name.replace(/^\d+_/, '').replace(/_/g, ' ').replace(/\\s+/g, ' ').trim();
+    const displayName = child.name.replace(/^\d+_/, '').replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
     if (sectionPhotos.length) sections.push({ name: displayName || child.name, photos: sectionPhotos });
   }
 
