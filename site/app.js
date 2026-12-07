@@ -238,6 +238,7 @@ async function loadGallery(folder) {
 
   const entries = await listFolderContents(folder);
   const rootPhotos = entries.filter(file => file.mimeType?.startsWith('image/')).map(file => photoFromDriveFile(file, folder));
+  rootPhotos.sort((a, b) => a.name.localeCompare(b.name, 'es', { numeric: true, sensitivity: 'base' }));
   let cover = rootPhotos.find(photo => /^cover(?:\.[^.]+)?$/i.test(photo.name)) || null;
   const loosePhotos = rootPhotos.filter(photo => photo.id !== cover?.id);
   const childFolders = entries.filter(file => file.mimeType === 'application/vnd.google-apps.folder')
