@@ -534,8 +534,12 @@ body.gallery-page.viewer-open .top{display:none}
 @media(max-width:600px){.cover-editor{padding:12px}.cover-editor-actions{grid-template-columns:1fr}}
 
 
-/* Distinct headings and spacing for each Drive subfolder section. */
-.gallery-section{max-width:1240px;margin:0 auto 34px}
-.gallery-section h2{margin:0 0 16px;color:var(--ink);font:400 clamp(25px,3vw,38px)/1.15 'Playfair Display',Georgia,serif;letter-spacing:-.02em}
+/* Refined, understated labels for Drive subfolder sections. */
+.gallery-section{max-width:1240px;margin:0 auto 38px}
+.gallery-section h2{display:flex;align-items:center;gap:14px;margin:0 0 16px;color:rgba(36,40,32,.68);font:500 11px/1.2 'DM Sans',system-ui,sans-serif;letter-spacing:.2em;text-transform:uppercase}
+.gallery-section h2::after{height:1px;flex:1;background:linear-gradient(90deg,rgba(89,101,78,.2),transparent)}
+.gallery-section:not(:has(h2)){margin-top:0}
 .gallery-section .grid{margin-inline:0}
-@media(max-width:600px){.gallery-section{margin-bottom:26px}.gallery-section h2{margin-bottom:11px}}
+.count{letter-spacing:.015em}
+.folder-link{letter-spacing:.015em}
+@media(max-width:600px){.gallery-section{margin-bottom:28px}.gallery-section h2{margin-bottom:12px;font-size:10px}}
