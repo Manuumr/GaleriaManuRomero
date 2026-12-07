@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Playfair+Display:wght@400;500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500&family=DM+Sans:wght@400;500;600&family=Playfair+Display:wght@400;500&display=swap');
 
 :root{
   color-scheme:light;
@@ -542,3 +542,32 @@ body.gallery-page.viewer-open .top{display:none}
 .count{letter-spacing:.015em}
 .folder-link{letter-spacing:.015em}
 @media(max-width:600px){.gallery-section{margin-bottom:28px}.gallery-section h2{margin-bottom:12px;font-size:10px}}
+
+
+/* Fine per-gallery cover styling. */
+.hero-gallery .hero-content{transform:none}
+.hero-gallery .hero-content h1{color:var(--cover-title-color,#fff);transform:scale(var(--cover-title-scale,1));transform-origin:var(--content-origin-x,left) center}
+.hero-gallery .hero-content .count{color:var(--cover-info-color,rgba(255,255,255,.85));font-size:calc(14px * var(--cover-info-scale,1));transform:scale(var(--cover-info-scale,1));transform-origin:var(--content-origin-x,left)}
+.hero-gallery[data-font="cormorant"] h1{font-family:'Cormorant Garamond',Georgia,serif;font-weight:400}
+.hero-gallery[data-font="sans"] h1{font-family:'DM Sans',system-ui,sans-serif;font-weight:400;letter-spacing:-.04em}
+.hero-gallery[data-font="playfair"] h1{font-family:'Playfair Display',Georgia,serif}
+.hero-gallery .cover-scrim{background:linear-gradient(90deg,rgba(10,12,10,var(--cover-overlay,.48)) 0%,transparent 88%),linear-gradient(180deg,rgba(10,12,10,var(--cover-overlay,.48)) 0%,transparent 36%,rgba(10,12,10,var(--cover-overlay,.48)) 100%)}
+.cover-editor-scrim{background:linear-gradient(90deg,rgba(10,12,10,var(--cover-overlay,.48)),transparent 90%),linear-gradient(180deg,rgba(10,12,10,var(--cover-overlay,.48)) 0%,transparent 40%,rgba(10,12,10,var(--cover-overlay,.48)) 100%)}
+.cover-editor-preview .editor-preview-text{transform:none}
+.editor-preview-text>strong{color:var(--cover-title-color,#fff);font-family:'Playfair Display',Georgia,serif;transform:scale(var(--cover-title-scale,1));transform-origin:var(--content-origin-x,left) center}
+.editor-preview-text>small{margin-top:8px;color:var(--cover-info-color,rgba(255,255,255,.85));font-size:calc(10px * var(--cover-info-scale,1));line-height:1.35;transform:scale(var(--cover-info-scale,1));transform-origin:var(--content-origin-x,left)}
+.cover-editor-preview[data-font="cormorant"] .editor-preview-text>strong{font-family:'Cormorant Garamond',Georgia,serif;font-weight:400}
+.cover-editor-preview[data-font="sans"] .editor-preview-text>strong{font-family:'DM Sans',system-ui,sans-serif;font-weight:400;letter-spacing:-.04em}
+.editor-group{min-width:0;margin:0;padding:13px 0 0;border:0;border-top:1px solid rgba(89,101,78,.15);display:grid;gap:12px}
+.editor-group legend{padding:0 10px 0 0;color:var(--accent);font-size:10px;font-weight:600;letter-spacing:.15em;text-transform:uppercase}
+.cover-color{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--muted);font-size:12px}
+.cover-color input[type="color"]{width:42px;height:32px;padding:3px;border:1px solid rgba(89,101,78,.2);border-radius:8px;background:rgba(255,255,255,.7);cursor:pointer}
+.cover-editor-preview[data-text-x="center"] .editor-preview-text>strong,.cover-editor-preview[data-text-x="center"] .editor-preview-text>small{transform-origin:center}
+.cover-editor-preview[data-text-x="right"] .editor-preview-text>strong,.cover-editor-preview[data-text-x="right"] .editor-preview-text>small{transform-origin:right}
+.hero-gallery[data-text-x="center"] .hero-content h1,.hero-gallery[data-text-x="center"] .hero-content .count{transform-origin:center}
+.hero-gallery[data-text-x="right"] .hero-content h1,.hero-gallery[data-text-x="right"] .hero-content .count{transform-origin:right}
+@media(max-width:600px){
+  .hero-gallery .hero-content h1{transform-origin:var(--content-origin-x,left) center}
+  .cover-editor{gap:15px}
+  .editor-group{gap:11px}
+}
