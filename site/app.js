@@ -13,6 +13,24 @@ function parseDriveFolder(value) {
 }
 
 const PROJECTS_KEY = 'manu-gallery-active-projects';
+const DEFAULT_COVER_SETTINGS = { focusX: 50, focusY: 43, textPosition: 'bottom-left', textScale: 100 };
+const TEXT_POSITIONS = new Set(['top-left','top-center','top-right','center-left','center-center','center-right','bottom-left','bottom-center','bottom-right']);
+function coverSettings(value = {}) {
+  const numeric = (input, fallback, min, max) => {
+    if (input === null || input === undefined || input === '') return fallback;
+    const number = Number(input);
+    return Number.isFinite(number) ? Math.min(max, Math.max(min, Math.round(number))) : fallback;
+  };
+  return {
+    focusX: numeric(value.focusX, 50, 0, 100),
+    focusY: numeric(value.focusY, 43, 0, 100),
+    textPosition: TEXT_POSITIONS.has(value.textPosition) ? value.textPosition : 'bottom-left',
+    textScale: numeric(value.textScale, 100, 70, 130)
+  };
+}
+function settingsFromUrl(query) {
+  return coverSettings({ focusX: query.get('cx'), focusY: query.get('cy'), textPosition: query.get('tp'), textScale: query.get('ts') });
+}
 
 function activeProjects() {
   try {
@@ -27,6 +45,11 @@ function projectLink(project) {
   const link = new URL(location.pathname, location.origin);
   link.searchParams.set('folder', project.id);
   if (project.resourceKey) link.searchParams.set('rk', project.resourceKey);
+  const settings = coverSettings(project.coverSettings);
+  link.searchParams.set('cx', String(settings.focusX));
+  link.searchParams.set('cy', String(settings.focusY));
+  link.searchParams.set('tp', settings.textPosition);
+  link.searchParams.set('ts', String(settings.textScale));
   return link.toString();
 }
 
@@ -41,25 +64,74 @@ function renderActiveProjects() {
   if (!list) return;
   const projects = activeProjects();
   list.innerHTML = projects.length ? projects.map(project => {
-    const coverId = project.coverId || '';
-    const cover = coverId
-      ? imageUrl(coverId, 1000, project.coverResourceKey || project.resourceKey)
-      : '';
-    const link = projectLink(project);
+    const cover = project.coverId ? imageUrl(project.coverId, 1000, project.coverResourceKey || project.resourceKey) : '';
+    const settings = coverSettings(project.coverSettings);
     return `<article class="project-card">
-      <a class="project-preview" href="${escapeHtml(link)}" target="_blank" rel="noopener">
-        ${cover ? `<img src="${escapeHtml(cover)}" alt="" loading="lazy" decoding="async">` : '<span class="project-no-cover">Manu Romero</span>'}
+      <a class="project-preview" href="${escapeHtml(projectLink(project))}" target="_blank" rel="noopener">
+        ${cover ? `<img src="${escapeHtml(cover)}" alt="" loading="lazy" decoding="async" style="object-position:${settings.focusX}% ${settings.focusY}%">` : '<span class="project-no-cover">Manu Romero</span>'}
         <span class="project-preview-label">Abrir galería <span aria-hidden="true">↗</span></span>
       </a>
-      <div class="project-details">
-        <h3>${escapeHtml(project.name)}</h3>
-        <div class="project-buttons">
-          <button type="button" class="project-copy" data-copy-project="${escapeHtml(project.id)}">Copiar enlace</button>
-          <button type="button" class="project-remove" data-remove-project="${escapeHtml(project.id)}" aria-label="Quitar ${escapeHtml(project.name)} de proyectos activos" title="Quitar de proyectos activos">×</button>
+      <div class="project-details"><h3>${escapeHtml(project.name)}</h3><div class="project-buttons">
+        <button type="button" class="project-adjust" data-adjust-project="${escapeHtml(project.id)}" aria-expanded="false">Ajustar portada</button>
+        <button type="button" class="project-copy" data-copy-project="${escapeHtml(project.id)}">Copiar enlace</button>
+        <button type="button" class="project-remove" data-remove-project="${escapeHtml(project.id)}" aria-label="Quitar ${escapeHtml(project.name)} de proyectos activos" title="Quitar de proyectos activos">×</button>
+      </div></div>
+      <section class="cover-editor" data-editor-for="${escapeHtml(project.id)}" hidden>
+        <h4>Ajustar portada</h4>
+        <div class="cover-editor-preview" data-text-x="${settings.textPosition.split('-')[1]}" data-text-y="${settings.textPosition.split('-')[0]}" style="--cover-focus-x:${settings.focusX}%;--cover-focus-y:${settings.focusY}%;--cover-text-scale:${settings.textScale / 100}">
+          ${cover ? `<img src="${escapeHtml(cover)}" alt="" loading="lazy" decoding="async">` : ''}
+          <div class="cover-editor-scrim"></div><div class="editor-preview-text"><span>GALERÍA</span><strong>${escapeHtml(project.name)}</strong></div>
         </div>
-      </div>
+        <label class="cover-range"><span>Encuadre horizontal <output data-output="focusX">${settings.focusX}%</output></span><input type="range" min="0" max="100" value="${settings.focusX}" data-setting="focusX"></label>
+        <label class="cover-range"><span>Encuadre vertical <output data-output="focusY">${settings.focusY}%</output></span><input type="range" min="0" max="100" value="${settings.focusY}" data-setting="focusY"></label>
+        <label class="cover-select"><span>Posición del texto</span><select data-setting="textPosition">
+          ${[['top-left','Arriba · izquierda'],['top-center','Arriba · centro'],['top-right','Arriba · derecha'],['center-left','Centro · izquierda'],['center-center','Centro'],['center-right','Centro · derecha'],['bottom-left','Abajo · izquierda'],['bottom-center','Abajo · centro'],['bottom-right','Abajo · derecha']].map(([value,label])=>`<option value="${value}" ${settings.textPosition===value?'selected':''}>${label}</option>`).join('')}
+        </select></label>
+        <label class="cover-range"><span>Tamaño del texto <output data-output="textScale">${settings.textScale}%</output></span><input type="range" min="70" max="130" step="5" value="${settings.textScale}" data-setting="textScale"></label>
+        <div class="cover-editor-actions"><button type="button" class="editor-save" data-save-settings="${escapeHtml(project.id)}">Guardar ajustes</button><button type="button" class="editor-copy" data-copy-settings="${escapeHtml(project.id)}">Copiar enlace actualizado</button></div>
+        <p class="editor-status" role="status" aria-live="polite"></p>
+      </section>
     </article>`;
   }).join('') : '<p class="projects-empty">Aquí aparecerán las galerías que generes en este navegador.</p>';
+
+  list.querySelectorAll('[data-adjust-project]').forEach(button => button.addEventListener('click', () => {
+    const panel = [...list.querySelectorAll('.cover-editor')].find(item => item.dataset.editorFor === button.dataset.adjustProject);
+    if (!panel) return;
+    panel.hidden = !panel.hidden;
+    button.setAttribute('aria-expanded', String(!panel.hidden));
+  }));
+  list.querySelectorAll('.cover-editor').forEach(panel => {
+    const project = projects.find(item => item.id === panel.dataset.editorFor);
+    if (!project) return;
+    const preview = panel.querySelector('.cover-editor-preview');
+    const syncPreview = () => {
+      const current = coverSettings(Object.fromEntries([...panel.querySelectorAll('[data-setting]')].map(control => [control.dataset.setting, control.value])));
+      preview.style.setProperty('--cover-focus-x', `${current.focusX}%`);
+      preview.style.setProperty('--cover-focus-y', `${current.focusY}%`);
+      preview.style.setProperty('--cover-text-scale', String(current.textScale / 100));
+      preview.dataset.textX = current.textPosition.split('-')[1];
+      preview.dataset.textY = current.textPosition.split('-')[0];
+      preview.querySelector('img')?.style.setProperty('object-position', `${current.focusX}% ${current.focusY}%`);
+      for (const key of ['focusX','focusY','textScale']) panel.querySelector(`[data-output="${key}"]`).textContent = `${current[key]}%`;
+      return current;
+    };
+    panel.querySelectorAll('[data-setting]').forEach(control => {
+      control.addEventListener('input', syncPreview);
+      control.addEventListener('change', syncPreview);
+    });
+    panel.querySelector('[data-save-settings]').addEventListener('click', () => {
+      project.coverSettings = syncPreview();
+      saveProject(project);
+      const card = panel.closest('.project-card');
+      card.querySelector('.project-preview').href = projectLink(project);
+      card.querySelector('.project-preview img')?.style.setProperty('object-position', `${project.coverSettings.focusX}% ${project.coverSettings.focusY}%`);
+      panel.querySelector('.editor-status').textContent = 'Ajustes guardados. Copia el enlace actualizado para que se apliquen a tus clientes.';
+    });
+    panel.querySelector('[data-copy-settings]').addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(projectLink(project)); panel.querySelector('.editor-status').textContent = 'Enlace actualizado copiado.'; }
+      catch { panel.querySelector('.editor-status').textContent = 'No se pudo copiar. Usa «Copiar enlace» en la tarjeta después de guardar.'; }
+    });
+  });
   list.querySelectorAll('[data-copy-project]').forEach(button => button.addEventListener('click', async () => {
     const project = activeProjects().find(item => item.id === button.dataset.copyProject);
     if (!project) return;
@@ -73,13 +145,13 @@ function renderActiveProjects() {
     }
   }));
   list.querySelectorAll('[data-remove-project]').forEach(button => button.addEventListener('click', () => {
-    const projects = activeProjects().filter(item => item.id !== button.dataset.removeProject);
-    localStorage.setItem(PROJECTS_KEY, JSON.stringify(projects));
+    localStorage.setItem(PROJECTS_KEY, JSON.stringify(activeProjects().filter(item => item.id !== button.dataset.removeProject)));
     renderActiveProjects();
   }));
 }
 
 function showStart(error = '') {
+  document.body.classList.remove('gallery-page', 'gallery-scrolled', 'viewer-open');
   document.title = 'Gestionar galerías | Manu Romero';
   const siteTitle = document.querySelector('#gallery-title');
   if (siteTitle) siteTitle.textContent = 'Panel de galerías';
@@ -111,7 +183,8 @@ function showStart(error = '') {
         resourceKey: folder.resourceKey || '',
         name: gallery.name,
         coverId: cover?.id || '',
-        coverResourceKey: cover?.resourceKey || folder.resourceKey || ''
+        coverResourceKey: cover?.resourceKey || folder.resourceKey || '',
+        coverSettings: { ...DEFAULT_COVER_SETTINGS }
       };
       saveProject(project);
       renderActiveProjects();
@@ -254,7 +327,9 @@ function arrangeMosaic(photos) {
   return images;
 }
 
-function renderGallery(gallery, folder) {
+function renderGallery(gallery, folder, preferences = DEFAULT_COVER_SETTINGS) {
+  document.body.classList.add('gallery-page');
+  const settings = coverSettings(preferences);
   const photos = gallery.photos;
   const cover = gallery.cover;
   document.title = `${gallery.name} | Manu Romero`;
@@ -266,9 +341,11 @@ function renderGallery(gallery, folder) {
   try { favorites = new Set(JSON.parse(localStorage.getItem(favoriteStorageKey) || '[]')); } catch {}
   const photoIds = new Set(photos.map((photo) => photo.id));
   favorites = new Set([...favorites].filter((id) => photoIds.has(id)));
+  const [textY, textX] = settings.textPosition.split('-');
+  const coverStyle = `style="--cover-focus-x:${settings.focusX}%;--cover-focus-y:${settings.focusY}%;--cover-text-scale:${settings.textScale / 100}" data-text-x="${textX}" data-text-y="${textY}"`;
   const coverMarkup = cover
-    ? `<section class="hero hero-gallery hero-with-cover"><img class="cover-image" src="${escapeHtml(imageUrl(cover.id, 2400, cover.resourceKey || folder.resourceKey))}" alt="${escapeHtml(gallery.name)}"><div class="cover-scrim"></div><div class="hero-content"><p class="eyebrow">Galería</p><h1>${escapeHtml(gallery.name)}</h1><p class="count">${photos.length} fotografías <span aria-hidden="true">·</span> <span id="favorite-count">${favorites.size} favoritas</span></p></div></section>`
-    : `<section class="hero hero-gallery hero-no-cover"><div class="hero-content"><p class="eyebrow">Galería</p><h1>${escapeHtml(gallery.name)}</h1><p class="count">${photos.length} fotografías <span aria-hidden="true">·</span> <span id="favorite-count">${favorites.size} favoritas</span></p></div></section>`;
+    ? `<section class="hero hero-gallery hero-with-cover" ${coverStyle}><img class="cover-image" src="${escapeHtml(imageUrl(cover.id, 2400, cover.resourceKey || folder.resourceKey))}" alt="${escapeHtml(gallery.name)}"><div class="cover-scrim"></div><div class="hero-content"><p class="eyebrow">Galería</p><h1>${escapeHtml(gallery.name)}</h1><p class="count">${photos.length} fotografías <span aria-hidden="true">·</span> <span id="favorite-count">${favorites.size} favoritas</span></p></div></section>`
+    : `<section class="hero hero-gallery hero-no-cover" ${coverStyle}><div class="hero-content"><p class="eyebrow">Galería</p><h1>${escapeHtml(gallery.name)}</h1><p class="count">${photos.length} fotografías <span aria-hidden="true">·</span> <span id="favorite-count">${favorites.size} favoritas</span></p></div></section>`;
   const photosMarkup = photos.length
     ? `<section class="grid">${photos.map((photo, index) => {
         const isFavorite = favorites.has(photo.id);
@@ -280,6 +357,13 @@ function renderGallery(gallery, folder) {
       }).join('')}</section>`
     : '<p class="empty-photos">La portada está lista. Esta carpeta todavía no tiene más fotografías.</p>';
   app.innerHTML = `${coverMarkup}<div class="gallery-actions"><a class="folder-link" href="https://drive.google.com/drive/folders/${encodeURIComponent(folder.id)}${folder.resourceKey ? `?resourcekey=${encodeURIComponent(folder.resourceKey)}` : ''}" target="_blank" rel="noopener">Ver y descargar originales en Drive</a></div>${photosMarkup}<div class="viewer" id="viewer" hidden><div class="viewerbar"><span id="position"></span><button id="viewer-favorite" type="button"></button><button id="close">Cerrar</button></div><img id="large" alt=""><div class="controls"><button id="prev" aria-label="Anterior">←</button><a id="single" target="_blank" rel="noopener">Descargar original</a><button id="next" aria-label="Siguiente">→</button></div></div>`;
+  const updateHeader = () => {
+    const hero = document.querySelector('.hero-gallery');
+    if (!hero) return;
+    document.body.classList.toggle('gallery-scrolled', hero.getBoundingClientRect().bottom <= 120);
+  };
+  updateHeader();
+  window.addEventListener('scroll', updateHeader, { passive: true });
   const mosaicImages = arrangeMosaic(photos);
   let mosaicFrame = 0;
   window.addEventListener('resize', () => {
@@ -342,4 +426,4 @@ function renderGallery(gallery, folder) {
 
 const folder = parseDriveFolder(params.get('folder') || '');
 if (!folder) showStart();
-else loadGallery({ ...folder, resourceKey: params.get('rk') || folder.resourceKey }).then((gallery) => renderGallery(gallery, { ...folder, resourceKey: params.get('rk') || folder.resourceKey })).catch((error) => showStart(error.message));
+else loadGallery({ ...folder, resourceKey: params.get('rk') || folder.resourceKey }).then((gallery) => renderGallery(gallery, { ...folder, resourceKey: params.get('rk') || folder.resourceKey }, settingsFromUrl(params))).catch((error) => showStart(error.message));
