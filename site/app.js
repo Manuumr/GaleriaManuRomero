@@ -243,7 +243,7 @@ async function loadGallery(folder) {
   const childFolders = entries.filter(file => file.mimeType === 'application/vnd.google-apps.folder')
     .sort((a, b) => a.name.localeCompare(b.name, 'es', { numeric: true, sensitivity: 'base' }));
   const sections = [];
-  if (loosePhotos.length) sections.push({ name: 'General', photos: loosePhotos });
+  if (loosePhotos.length) sections.push({ name: '', photos: loosePhotos });
 
   for (const child of childFolders) {
     const childFolder = { id: child.id, resourceKey: child.resourceKey || '' };
@@ -251,7 +251,8 @@ async function loadGallery(folder) {
     const sectionPhotos = contents.filter(file => file.mimeType?.startsWith('image/'))
       .map(file => photoFromDriveFile(file, childFolder))
       .sort((a, b) => a.name.localeCompare(b.name, 'es', { numeric: true, sensitivity: 'base' }));
-    if (sectionPhotos.length) sections.push({ name: child.name, photos: sectionPhotos });
+    const displayName = child.name.replace(/^\\d+_/, '').replace(/_/g, ' ').replace(/\\s+/g, ' ').trim();
+    if (sectionPhotos.length) sections.push({ name: displayName || child.name, photos: sectionPhotos });
   }
 
   if (!cover) cover = loosePhotos[0] || sections.flatMap(section => section.photos)[0] || null;
@@ -369,7 +370,7 @@ function renderGallery(gallery, folder, preferences = DEFAULT_COVER_SETTINGS) {
     ? `<section class="hero hero-gallery hero-with-cover" ${coverStyle}><img class="cover-image" src="${escapeHtml(imageUrl(cover.id, 2400, cover.resourceKey || folder.resourceKey))}" alt="${escapeHtml(gallery.name)}"><div class="cover-scrim"></div><div class="hero-content"><p class="eyebrow">Galería</p><h1>${escapeHtml(gallery.name)}</h1><p class="count">${photos.length} fotografías <span aria-hidden="true">·</span> <span id="favorite-count">${favorites.size} favoritas</span></p></div></section>`
     : `<section class="hero hero-gallery hero-no-cover" ${coverStyle}><div class="hero-content"><p class="eyebrow">Galería</p><h1>${escapeHtml(gallery.name)}</h1><p class="count">${photos.length} fotografías <span aria-hidden="true">·</span> <span id="favorite-count">${favorites.size} favoritas</span></p></div></section>`;
   const photosMarkup = photos.length
-    ? sections.map((section, sectionIndex) => `<section class="gallery-section" data-section-index="${sectionIndex}"><h2>${escapeHtml(section.name)}</h2><div class="grid">${section.photos.map((photo) => {
+    ? sections.map((section, sectionIndex) => `<section class="gallery-section" data-section-index="${sectionIndex}">${section.name ? `<h2>${escapeHtml(section.name)}</h2>` : ''}<div class="grid">${section.photos.map((photo) => {
         const isFavorite = favorites.has(photo.id);
         const cdnThumb = photo.thumbnailLink.replace(/=s\\d+$/, '=w640');
         const thumb = cdnThumb || imageUrl(photo.id, 640, photo.resourceKey || folder.resourceKey);
