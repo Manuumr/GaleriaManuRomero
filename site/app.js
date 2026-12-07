@@ -12,15 +12,117 @@ function parseDriveFolder(value) {
   return { id: match[1], resourceKey };
 }
 
+const PROJECTS_KEY = 'manu-gallery-active-projects';
+
+function activeProjects() {
+  try {
+    const projects = JSON.parse(localStorage.getItem(PROJECTS_KEY) || '[]');
+    return Array.isArray(projects) ? projects.filter(project => project?.id && project?.name) : [];
+  } catch {
+    return [];
+  }
+}
+
+function projectLink(project) {
+  const link = new URL(location.pathname, location.origin);
+  link.searchParams.set('folder', project.id);
+  if (project.resourceKey) link.searchParams.set('rk', project.resourceKey);
+  return link.toString();
+}
+
+function saveProject(project) {
+  const projects = activeProjects().filter(item => item.id !== project.id);
+  projects.unshift(project);
+  localStorage.setItem(PROJECTS_KEY, JSON.stringify(projects));
+}
+
+function renderActiveProjects() {
+  const list = document.querySelector('#project-grid');
+  if (!list) return;
+  const projects = activeProjects();
+  list.innerHTML = projects.length ? projects.map(project => {
+    const coverId = project.coverId || '';
+    const cover = coverId
+      ? imageUrl(coverId, 1000, project.coverResourceKey || project.resourceKey)
+      : '';
+    const link = projectLink(project);
+    return `<article class="project-card">
+      <a class="project-preview" href="${escapeHtml(link)}" target="_blank" rel="noopener">
+        ${cover ? `<img src="${escapeHtml(cover)}" alt="" loading="lazy" decoding="async">` : '<span class="project-no-cover">Manu Romero</span>'}
+        <span class="project-preview-label">Abrir galería <span aria-hidden="true">↗</span></span>
+      </a>
+      <div class="project-details">
+        <h3>${escapeHtml(project.name)}</h3>
+        <div class="project-buttons">
+          <button type="button" class="project-copy" data-copy-project="${escapeHtml(project.id)}">Copiar enlace</button>
+          <button type="button" class="project-remove" data-remove-project="${escapeHtml(project.id)}" aria-label="Quitar ${escapeHtml(project.name)} de proyectos activos" title="Quitar de proyectos activos">×</button>
+        </div>
+      </div>
+    </article>`;
+  }).join('') : '<p class="projects-empty">Aquí aparecerán las galerías que generes en este navegador.</p>';
+  list.querySelectorAll('[data-copy-project]').forEach(button => button.addEventListener('click', async () => {
+    const project = activeProjects().find(item => item.id === button.dataset.copyProject);
+    if (!project) return;
+    try {
+      await navigator.clipboard.writeText(projectLink(project));
+      button.textContent = 'Enlace copiado';
+      window.setTimeout(() => { if (button.isConnected) button.textContent = 'Copiar enlace'; }, 1800);
+    } catch {
+      const status = document.querySelector('#form-error');
+      if (status) status.textContent = 'No se pudo copiar automáticamente. Abre la galería y copia el enlace de la barra del navegador.';
+    }
+  }));
+  list.querySelectorAll('[data-remove-project]').forEach(button => button.addEventListener('click', () => {
+    const projects = activeProjects().filter(item => item.id !== button.dataset.removeProject);
+    localStorage.setItem(PROJECTS_KEY, JSON.stringify(projects));
+    renderActiveProjects();
+  }));
+}
+
 function showStart(error = '') {
-  app.innerHTML = `<section class="hero hero-home"><p class="eyebrow">Manu Romero</p><h1>Galerías para clientes</h1><p class="count">Introduce el enlace de una carpeta compartida de Google Drive para abrir la galería.</p></section><form class="start" id="open-form"><label for="drive-link">Enlace de la carpeta de Drive</label><input id="drive-link" type="url" required placeholder="https://drive.google.com/drive/folders/…"><button type="submit">Abrir galería</button><p class="form-error" id="form-error">${escapeHtml(error)}</p></form>`;
-  document.querySelector('#open-form').addEventListener('submit', (event) => {
+  document.title = 'Gestionar galerías | Manu Romero';
+  const siteTitle = document.querySelector('#gallery-title');
+  if (siteTitle) siteTitle.textContent = 'Panel de galerías';
+  app.innerHTML = `<div class="manager">
+    <section class="manager-intro"><p class="eyebrow">Manu Romero</p><h1>Generar galería</h1><p class="count">Añade una carpeta de Google Drive y prepara un enlace para compartir con tu cliente.</p></section>
+    <form class="start manager-form" id="open-form">
+      <label for="drive-link">Enlace de la carpeta de Drive</label>
+      <div class="manager-form-row"><input id="drive-link" type="text" required placeholder="Pega aquí el enlace de Drive"><button type="submit">Generar galería</button></div>
+      <p class="form-error" id="form-error" role="status">${escapeHtml(error)}</p>
+    </form>
+    <section class="active-projects"><div class="projects-heading"><div><p class="eyebrow">Tu espacio</p><h2>Proyectos en activo</h2></div><span class="local-note">Guardados en este navegador</span></div><div class="project-grid" id="project-grid"></div></section>
+  </div>`;
+  renderActiveProjects();
+  document.querySelector('#open-form').addEventListener('submit', async event => {
     event.preventDefault();
-    const folder = parseDriveFolder(document.querySelector('#drive-link').value);
-    if (!folder) { document.querySelector('#form-error').textContent = 'Pega el enlace de una carpeta de Drive válido.'; return; }
-    const query = new URLSearchParams({ folder: folder.id });
-    if (folder.resourceKey) query.set('rk', folder.resourceKey);
-    location.search = query.toString();
+    const input = document.querySelector('#drive-link');
+    const status = document.querySelector('#form-error');
+    const button = event.currentTarget.querySelector('button[type="submit"]');
+    const folder = parseDriveFolder(input.value);
+    if (!folder) { status.textContent = 'Pega un enlace válido a una carpeta de Drive.'; return; }
+    button.disabled = true;
+    button.textContent = 'Preparando…';
+    status.textContent = '';
+    try {
+      const gallery = await loadGallery(folder);
+      const cover = gallery.cover || gallery.photos[0] || null;
+      const project = {
+        id: folder.id,
+        resourceKey: folder.resourceKey || '',
+        name: gallery.name,
+        coverId: cover?.id || '',
+        coverResourceKey: cover?.resourceKey || folder.resourceKey || ''
+      };
+      saveProject(project);
+      renderActiveProjects();
+      input.value = '';
+      status.textContent = 'Galería añadida a Proyectos en activo. Ya puedes abrirla o copiar su enlace.';
+    } catch (problem) {
+      status.textContent = problem.message || 'No se pudo preparar la galería. Comprueba el enlace y los permisos de Drive.';
+    } finally {
+      button.disabled = false;
+      button.textContent = 'Generar galería';
+    }
   });
 }
 
