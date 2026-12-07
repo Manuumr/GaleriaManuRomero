@@ -538,7 +538,6 @@ body.gallery-page.viewer-open .top{display:none}
 .gallery-section{max-width:1240px;margin:0 auto 38px}
 .gallery-section h2{display:flex;align-items:center;gap:14px;margin:0 0 16px;color:rgba(36,40,32,.68);font:500 11px/1.2 'DM Sans',system-ui,sans-serif;letter-spacing:.2em;text-transform:uppercase}
 .gallery-section h2::after{height:1px;flex:1;background:linear-gradient(90deg,rgba(89,101,78,.2),transparent)}
-.gallery-section:not(:has(h2)){margin-top:0}
 .gallery-section .grid{margin-inline:0}
 .count{letter-spacing:.015em}
 .folder-link{letter-spacing:.015em}
