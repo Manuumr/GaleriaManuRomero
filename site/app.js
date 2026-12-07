@@ -238,7 +238,7 @@ async function loadGallery(folder) {
 
   const entries = await listFolderContents(folder);
   const rootPhotos = entries.filter(file => file.mimeType?.startsWith('image/')).map(file => photoFromDriveFile(file, folder));
-  const cover = rootPhotos.find(photo => /^cover(?:\\.[^.]+)?$/i.test(photo.name)) || null;
+  let cover = rootPhotos.find(photo => /^cover(?:\.[^.]+)?$/i.test(photo.name)) || null;
   const loosePhotos = rootPhotos.filter(photo => photo.id !== cover?.id);
   const childFolders = entries.filter(file => file.mimeType === 'application/vnd.google-apps.folder')
     .sort((a, b) => a.name.localeCompare(b.name, 'es', { numeric: true, sensitivity: 'base' }));
@@ -255,10 +255,7 @@ async function loadGallery(folder) {
   }
 
   if (!cover) cover = loosePhotos[0] || sections.flatMap(section => section.photos)[0] || null;
-  if (cover && loosePhotos.some(photo => photo.id === cover.id)) {
-    const general = sections.find(section => section.name === 'General');
-    if (general) general.photos = general.photos.filter(photo => photo.id !== cover.id);
-  }
+  if (cover) for (const section of sections) section.photos = section.photos.filter(photo => photo.id !== cover.id);
   return { name: metadata.name || 'Galería', sections, photos: sections.flatMap(section => section.photos), cover };
 }
 function imageUrl(id, width, resourceKey) {
@@ -372,7 +369,7 @@ function renderGallery(gallery, folder, preferences = DEFAULT_COVER_SETTINGS) {
     ? `<section class="hero hero-gallery hero-with-cover" ${coverStyle}><img class="cover-image" src="${escapeHtml(imageUrl(cover.id, 2400, cover.resourceKey || folder.resourceKey))}" alt="${escapeHtml(gallery.name)}"><div class="cover-scrim"></div><div class="hero-content"><p class="eyebrow">Galería</p><h1>${escapeHtml(gallery.name)}</h1><p class="count">${photos.length} fotografías <span aria-hidden="true">·</span> <span id="favorite-count">${favorites.size} favoritas</span></p></div></section>`
     : `<section class="hero hero-gallery hero-no-cover" ${coverStyle}><div class="hero-content"><p class="eyebrow">Galería</p><h1>${escapeHtml(gallery.name)}</h1><p class="count">${photos.length} fotografías <span aria-hidden="true">·</span> <span id="favorite-count">${favorites.size} favoritas</span></p></div></section>`;
   const photosMarkup = photos.length
-    ? sections.map(section => `<section class="gallery-section"><h2>${escapeHtml(section.name)}</h2><div class="grid">${section.photos.map((photo) => {
+    ? sections.map((section, sectionIndex) => `<section class="gallery-section" data-section-index="${sectionIndex}"><h2>${escapeHtml(section.name)}</h2><div class="grid">${section.photos.map((photo) => {
         const isFavorite = favorites.has(photo.id);
         const cdnThumb = photo.thumbnailLink.replace(/=s\\d+$/, '=w640');
         const thumb = cdnThumb || imageUrl(photo.id, 640, photo.resourceKey || folder.resourceKey);
@@ -390,7 +387,7 @@ function renderGallery(gallery, folder, preferences = DEFAULT_COVER_SETTINGS) {
   };
   updateHeader();
   window.addEventListener('scroll', updateHeader, { passive: true });
-  const mosaicImages = sections.flatMap(section => arrangeMosaic(section.photos, [...document.querySelectorAll('.gallery-section')].find(element => element.querySelector('h2')?.textContent === section.name)?.querySelector('.grid')));
+  const mosaicImages = sections.flatMap((section, index) => arrangeMosaic(section.photos, document.querySelectorAll('.gallery-section')[index]?.querySelector('.grid')));
   let mosaicFrame = 0;
   window.addEventListener('resize', () => {
     window.cancelAnimationFrame(mosaicFrame);
