@@ -532,3 +532,10 @@ body.gallery-page.viewer-open .top{display:none}
 .cover-editor-actions .editor-save{background:linear-gradient(135deg,#66745b,#495540);color:#fff}
 .editor-status{min-height:1em;margin:0;color:var(--accent);font-size:11px}
 @media(max-width:600px){.cover-editor{padding:12px}.cover-editor-actions{grid-template-columns:1fr}}
+
+
+/* Distinct headings and spacing for each Drive subfolder section. */
+.gallery-section{max-width:1240px;margin:0 auto 34px}
+.gallery-section h2{margin:0 0 16px;color:var(--ink);font:400 clamp(25px,3vw,38px)/1.15 'Playfair Display',Georgia,serif;letter-spacing:-.02em}
+.gallery-section .grid{margin-inline:0}
+@media(max-width:600px){.gallery-section{margin-bottom:26px}.gallery-section h2{margin-bottom:11px}}
