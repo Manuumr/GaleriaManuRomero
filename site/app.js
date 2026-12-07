@@ -26,8 +26,8 @@ function coverSettings(value = {}) {
     focusX: numeric(value.focusX, 50, 0, 100),
     focusY: numeric(value.focusY, 43, 0, 100),
     textPosition: TEXT_POSITIONS.has(value.textPosition) ? value.textPosition : 'bottom-left',
-    titleScale: numeric(value.titleScale ?? value.textScale, 100, 60, 140),
-    infoScale: numeric(value.infoScale, 100, 75, 140),
+    titleScale: numeric(value.titleScale ?? value.textScale, 100, 20, 140),
+    infoScale: numeric(value.infoScale, 100, 20, 140),
     titleSpacing: numeric(value.titleSpacing, 0, -2, 8),
     titleColor: /^#[0-9a-f]{6}$/i.test(value.titleColor || '') ? value.titleColor : '#ffffff',
     infoColor: /^#[0-9a-f]{6}$/i.test(value.infoColor || '') ? value.infoColor : '#ffffff',
@@ -105,8 +105,8 @@ function renderActiveProjects() {
           <label class="cover-select"><span>Posición del texto</span><select data-setting="textPosition">
             ${[['top-left','Arriba · izquierda'],['top-center','Arriba · centro'],['top-right','Arriba · derecha'],['center-left','Centro · izquierda'],['center-center','Centro'],['center-right','Centro · derecha'],['bottom-left','Abajo · izquierda'],['bottom-center','Abajo · centro'],['bottom-right','Abajo · derecha']].map(([value,label])=>`<option value="${value}" ${settings.textPosition===value?'selected':''}>${label}</option>`).join('')}
           </select></label>
-          <label class="cover-range"><span>Tamaño del título <output data-output="titleScale">${settings.titleScale}%</output></span><input type="range" min="60" max="140" step="2" value="${settings.titleScale}" data-setting="titleScale"></label>
-          <label class="cover-range"><span>Tamaño de los detalles <output data-output="infoScale">${settings.infoScale}%</output></span><input type="range" min="75" max="140" step="5" value="${settings.infoScale}" data-setting="infoScale"></label>
+          <label class="cover-range"><span>Tamaño del título <output data-output="titleScale">${settings.titleScale}%</output></span><input type="range" min="20" max="140" step="2" value="${settings.titleScale}" data-setting="titleScale"></label>
+          <label class="cover-range"><span>Tamaño de los detalles <output data-output="infoScale">${settings.infoScale}%</output></span><input type="range" min="20" max="140" step="2" value="${settings.infoScale}" data-setting="infoScale"></label>
           <label class="cover-range"><span>Espaciado del título <output data-output="titleSpacing">${settings.titleSpacing}px</output></span><input type="range" min="-2" max="8" step="1" value="${settings.titleSpacing}" data-setting="titleSpacing"></label>
         </fieldset>
         <fieldset class="editor-group"><legend>Color y ambiente</legend>
