@@ -13,7 +13,7 @@ function parseDriveFolder(value) {
 }
 
 const PROJECTS_KEY = 'manu-gallery-active-projects';
-const DEFAULT_COVER_SETTINGS = { focusX: 50, focusY: 43, textPosition: 'bottom-left', titleScale: 100, infoScale: 100, titleColor: '#ffffff', infoColor: '#ffffff', overlay: 48, font: 'playfair' };
+const DEFAULT_COVER_SETTINGS = { focusX: 50, focusY: 43, textPosition: 'bottom-left', titleScale: 100, infoScale: 100, titleSpacing: 0, titleColor: '#ffffff', infoColor: '#ffffff', overlay: 48, font: 'playfair' };
 const TEXT_FONTS = new Set(['playfair','cormorant','sans']);
 const TEXT_POSITIONS = new Set(['top-left','top-center','top-right','center-left','center-center','center-right','bottom-left','bottom-center','bottom-right']);
 function coverSettings(value = {}) {
@@ -28,6 +28,7 @@ function coverSettings(value = {}) {
     textPosition: TEXT_POSITIONS.has(value.textPosition) ? value.textPosition : 'bottom-left',
     titleScale: numeric(value.titleScale ?? value.textScale, 100, 60, 140),
     infoScale: numeric(value.infoScale, 100, 75, 140),
+    titleSpacing: numeric(value.titleSpacing, 0, -2, 8),
     titleColor: /^#[0-9a-f]{6}$/i.test(value.titleColor || '') ? value.titleColor : '#ffffff',
     infoColor: /^#[0-9a-f]{6}$/i.test(value.infoColor || '') ? value.infoColor : '#ffffff',
     overlay: numeric(value.overlay, 48, 0, 80),
@@ -35,7 +36,7 @@ function coverSettings(value = {}) {
   };
 }
 function settingsFromUrl(query) {
-  return coverSettings({ focusX: query.get('cx'), focusY: query.get('cy'), textPosition: query.get('tp'), titleScale: query.get('tt') ?? query.get('ts'), infoScale: query.get('ti'), titleColor: query.get('tc'), infoColor: query.get('ic'), overlay: query.get('ov'), font: query.get('tf') });
+  return coverSettings({ focusX: query.get('cx'), focusY: query.get('cy'), textPosition: query.get('tp'), titleScale: query.get('tt') ?? query.get('ts'), infoScale: query.get('ti'), titleSpacing: query.get('tl'), titleColor: query.get('tc'), infoColor: query.get('ic'), overlay: query.get('ov'), font: query.get('tf') });
 }
 
 function activeProjects() {
@@ -57,6 +58,7 @@ function projectLink(project) {
   link.searchParams.set('tp', settings.textPosition);
   link.searchParams.set('tt', String(settings.titleScale));
   link.searchParams.set('ti', String(settings.infoScale));
+  link.searchParams.set('tl', String(settings.titleSpacing));
   link.searchParams.set('tc', settings.titleColor);
   link.searchParams.set('ic', settings.infoColor);
   link.searchParams.set('ov', String(settings.overlay));
@@ -90,7 +92,7 @@ function renderActiveProjects() {
       </div></div>
       <section class="cover-editor" data-editor-for="${escapeHtml(project.id)}" hidden>
         <h4>Ajustar diseño de portada</h4>
-        <div class="cover-editor-preview" data-text-x="${settings.textPosition.split('-')[1]}" data-text-y="${settings.textPosition.split('-')[0]}" data-font="${settings.font}" style="--cover-focus-x:${settings.focusX}%;--cover-focus-y:${settings.focusY}%;--cover-title-scale:${settings.titleScale / 100};--cover-info-scale:${settings.infoScale / 100};--cover-title-color:${settings.titleColor};--cover-info-color:${settings.infoColor};--cover-overlay:${settings.overlay / 100}">
+        <div class="cover-editor-preview" data-text-x="${settings.textPosition.split('-')[1]}" data-text-y="${settings.textPosition.split('-')[0]}" data-font="${settings.font}" style="--cover-focus-x:${settings.focusX}%;--cover-focus-y:${settings.focusY}%;--cover-title-scale:${settings.titleScale / 100};--cover-info-scale:${settings.infoScale / 100};--cover-title-spacing:${settings.titleSpacing}px;--cover-title-color:${settings.titleColor};--cover-info-color:${settings.infoColor};--cover-overlay:${settings.overlay / 100}">
           ${cover ? `<img src="${escapeHtml(cover)}" alt="" loading="lazy" decoding="async">` : ''}
           <div class="cover-editor-scrim"></div><div class="editor-preview-text"><strong>${escapeHtml(project.name)}</strong><small>106 fotografías · 0 favoritas</small></div>
         </div>
@@ -105,6 +107,7 @@ function renderActiveProjects() {
           </select></label>
           <label class="cover-range"><span>Tamaño del título <output data-output="titleScale">${settings.titleScale}%</output></span><input type="range" min="60" max="140" step="2" value="${settings.titleScale}" data-setting="titleScale"></label>
           <label class="cover-range"><span>Tamaño de los detalles <output data-output="infoScale">${settings.infoScale}%</output></span><input type="range" min="75" max="140" step="5" value="${settings.infoScale}" data-setting="infoScale"></label>
+          <label class="cover-range"><span>Espaciado del título <output data-output="titleSpacing">${settings.titleSpacing}px</output></span><input type="range" min="-2" max="8" step="1" value="${settings.titleSpacing}" data-setting="titleSpacing"></label>
         </fieldset>
         <fieldset class="editor-group"><legend>Color y ambiente</legend>
           <label class="cover-color"><span>Color del título</span><input type="color" value="${settings.titleColor}" data-setting="titleColor"></label>
@@ -133,6 +136,7 @@ function renderActiveProjects() {
       preview.style.setProperty('--cover-focus-y', `${current.focusY}%`);
       preview.style.setProperty('--cover-title-scale', String(current.titleScale / 100));
       preview.style.setProperty('--cover-info-scale', String(current.infoScale / 100));
+      preview.style.setProperty('--cover-title-spacing', `${current.titleSpacing}px`);
       preview.style.setProperty('--cover-title-color', current.titleColor);
       preview.style.setProperty('--cover-info-color', current.infoColor);
       preview.style.setProperty('--cover-overlay', String(current.overlay / 100));
@@ -140,7 +144,7 @@ function renderActiveProjects() {
       preview.dataset.textX = current.textPosition.split('-')[1];
       preview.dataset.textY = current.textPosition.split('-')[0];
       preview.querySelector('img')?.style.setProperty('object-position', `${current.focusX}% ${current.focusY}%`);
-      for (const key of ['focusX','focusY','titleScale','infoScale','overlay']) panel.querySelector(`[data-output="${key}"]`).textContent = `${current[key]}%`;
+      for (const key of ['focusX','focusY','titleScale','infoScale','titleSpacing','overlay']) panel.querySelector(`[data-output="${key}"]`).textContent = `${current[key]}%`;
       return current;
     };
     panel.querySelectorAll('[data-setting]').forEach(control => {
@@ -394,7 +398,7 @@ function renderGallery(gallery, folder, preferences = DEFAULT_COVER_SETTINGS) {
   const photoIds = new Set(photos.map((photo) => photo.id));
   favorites = new Set([...favorites].filter((id) => photoIds.has(id)));
   const [textY, textX] = settings.textPosition.split('-');
-  const coverStyle = `style="--cover-focus-x:${settings.focusX}%;--cover-focus-y:${settings.focusY}%;--cover-title-scale:${settings.titleScale / 100};--cover-info-scale:${settings.infoScale / 100};--cover-title-color:${settings.titleColor};--cover-info-color:${settings.infoColor};--cover-overlay:${settings.overlay / 100}" data-font="${settings.font}" data-text-x="${textX}" data-text-y="${textY}"`;
+  const coverStyle = `style="--cover-focus-x:${settings.focusX}%;--cover-focus-y:${settings.focusY}%;--cover-title-scale:${settings.titleScale / 100};--cover-info-scale:${settings.infoScale / 100};--cover-title-spacing:${settings.titleSpacing}px;--cover-title-color:${settings.titleColor};--cover-info-color:${settings.infoColor};--cover-overlay:${settings.overlay / 100}" data-font="${settings.font}" data-text-x="${textX}" data-text-y="${textY}"`;
   const coverMarkup = cover
     ? `<section class="hero hero-gallery hero-with-cover" ${coverStyle}><img class="cover-image" src="${escapeHtml(imageUrl(cover.id, 2400, cover.resourceKey || folder.resourceKey))}" alt="${escapeHtml(gallery.name)}"><div class="cover-scrim"></div><div class="hero-content"><h1>${escapeHtml(gallery.name)}</h1><p class="count">${photos.length} fotografías <span aria-hidden="true">·</span> <span id="favorite-count">${favorites.size} favoritas</span></p></div></section>`
     : `<section class="hero hero-gallery hero-no-cover" ${coverStyle}><div class="hero-content"><h1>${escapeHtml(gallery.name)}</h1><p class="count">${photos.length} fotografías <span aria-hidden="true">·</span> <span id="favorite-count">${favorites.size} favoritas</span></p></div></section>`;
