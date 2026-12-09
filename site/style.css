@@ -607,3 +607,17 @@ body.viewer-open .selection-toolbar{display:none}
 }
 
 @media(max-width:900px){body.gallery-page.selection-mode .top-gallery-tools{flex:1;min-width:0;overflow-x:auto;scrollbar-width:none;justify-content:flex-start}body.gallery-page.selection-mode .top-gallery-tools::-webkit-scrollbar{display:none}}
+
+/* Device-specific crop previews and mobile cover framing. */
+.cover-editor-previews{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(110px,.55fr);align-items:end;gap:12px}
+.cover-preview-option{min-width:0;display:grid;gap:6px}
+.cover-preview-option>span{color:var(--muted);font-size:10px;letter-spacing:.1em;text-transform:uppercase}
+.cover-preview-mobile{aspect-ratio:3/4}
+.hero-gallery .cover-image{object-position:var(--cover-focus-x,50%) var(--cover-focus-y,43%)}
+@media(max-width:600px){
+  .hero-gallery .cover-image{object-position:var(--cover-mobile-focus-x,var(--cover-focus-x,50%)) var(--cover-mobile-focus-y,var(--cover-focus-y,43%))}
+  .cover-editor-previews{grid-template-columns:minmax(0,1fr) minmax(92px,.55fr);gap:8px}
+  .cover-editor-preview.cover-preview-mobile{aspect-ratio:3/4}
+  .cover-editor-preview .editor-preview-text>strong{font-size:clamp(13px,3vw,20px)}
+  .cover-editor-preview .editor-preview-text>small{font-size:8px}
+}
