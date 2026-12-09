@@ -465,12 +465,6 @@ function renderGallery(gallery, folder, preferences = DEFAULT_COVER_SETTINGS) {
     selectionStatus.textContent = '';
     updateSelectionUI();
   });
-  document.querySelector('#cancel-selection').addEventListener('click', () => {
-    selectionMode = false;
-    selectedPhotos.clear();
-    selectionStatus.textContent = '';
-    updateSelectionUI();
-  });
   document.querySelector('#select-all').addEventListener('click', () => {
     if (selectedPhotos.size === photos.length) selectedPhotos.clear();
     else photos.forEach((_, index) => selectedPhotos.add(index));
