@@ -573,19 +573,20 @@ body.gallery-page.viewer-open .top{display:none}
 }
 
 
-/* Multi-select controls in the gallery's sticky header. */
-.top-gallery-tools{display:none;align-items:center;gap:8px;flex-shrink:0}
+/* Multi-select controls integrated into the existing gallery header. */
+.top-gallery-tools{display:none;align-items:center;gap:7px;flex-shrink:0;min-width:0}
 body.gallery-page .top-gallery-tools{display:flex}
-#selection-toggle,.selection-toolbar button{min-height:36px;padding:8px 13px;border:1px solid rgba(89,101,78,.2);border-radius:999px;background:rgba(255,255,255,.62);color:var(--accent);font:500 12px/1.1 'DM Sans',system-ui,sans-serif;cursor:pointer;white-space:nowrap;transition:background .2s,transform .2s}
+#selection-toggle,.selection-toolbar button{min-height:34px;padding:7px 11px;border:1px solid rgba(89,101,78,.2);border-radius:999px;background:rgba(255,255,255,.62);color:var(--accent);font:500 11px/1.1 'DM Sans',system-ui,sans-serif;cursor:pointer;white-space:nowrap;transition:background .2s,transform .2s}
 #selection-toggle:hover,.selection-toolbar button:hover{background:#fff;transform:translateY(-1px)}
 body.gallery-page .top{gap:clamp(8px,2vw,24px)}
 body.gallery-page #gallery-title{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right}
-.selection-toolbar{position:fixed;top:82px;left:50%;z-index:8;width:max-content;max-width:calc(100vw - 32px);padding:10px 12px;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:7px;border:1px solid rgba(255,255,255,.72);border-radius:20px;background:rgba(248,249,245,.87);box-shadow:0 12px 40px rgba(27,31,24,.13);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);opacity:0;visibility:hidden;pointer-events:none;transform:translate(-50%,-8px);transition:opacity .2s,visibility .2s,transform .2s}
-.selection-toolbar[hidden]{display:none}
-body.gallery-page.gallery-scrolled.selection-mode .selection-toolbar{opacity:1;visibility:visible;pointer-events:auto;transform:translate(-50%,0)}
-.selection-toolbar #selection-count{padding:0 7px;color:var(--ink);font-size:12px;font-weight:600;white-space:nowrap}
+body.gallery-page.selection-mode #gallery-title{display:none}
+.selection-toolbar{display:none;align-items:center;gap:6px;min-width:0}
+.selection-toolbar:not([hidden]){display:flex}
+.selection-toolbar #selection-count{padding:0 6px;color:var(--ink);font-size:11px;font-weight:600;white-space:nowrap}
 .selection-toolbar #bulk-download{background:linear-gradient(135deg,#66745b,#495540);color:#fff;border-color:transparent}
-.selection-status{width:100%;color:var(--muted);font-size:11px;text-align:center}
+.selection-status{color:var(--muted);font-size:10px;white-space:nowrap}
+.selection-status:empty{display:none}
 .select-toggle{position:absolute;top:8px;left:8px;z-index:3;width:30px;height:30px;display:none;place-items:center;padding:0;border:1px solid rgba(255,255,255,.8);border-radius:50%;background:rgba(24,27,22,.45);color:#fff;font:600 16px/1 'DM Sans',system-ui,sans-serif;box-shadow:0 3px 12px rgba(0,0,0,.12);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);cursor:pointer}
 body.gallery-page.selection-mode .select-toggle{display:grid}
 .select-toggle.is-selected{background:#fff;color:var(--accent)}
@@ -593,13 +594,14 @@ body.gallery-page.selection-mode .tile.is-selected .photo-open{outline:3px solid
 body.gallery-page.selection-mode .tile.is-selected img{filter:saturate(.88)}
 body.viewer-open .selection-toolbar{display:none}
 @media(max-width:600px){
-  body.gallery-page .top{gap:7px}
-  body.gallery-page .top>a{font-size:10px;letter-spacing:.08em}
+  body.gallery-page .top{gap:8px;padding:8px 12px}
+  body.gallery-page .top>a{font-size:10px;letter-spacing:.08em;flex-shrink:0}
   body.gallery-page #gallery-title{max-width:none;font-size:10px}
-  #selection-toggle{min-height:34px;padding:7px 10px;font-size:11px}
-  .selection-toolbar{top:68px;width:calc(100vw - 20px);max-width:calc(100vw - 20px);padding:9px;gap:6px;border-radius:16px}
-  .selection-toolbar button{min-height:34px;padding:7px 9px;font-size:11px}
-  .selection-toolbar #selection-count{width:100%;text-align:center}
-  .selection-status{font-size:10px}
+  body.gallery-page .top-gallery-tools{flex:1;overflow-x:auto;scrollbar-width:none;justify-content:flex-end}
+  body.gallery-page .top-gallery-tools::-webkit-scrollbar{display:none}
+  .selection-toolbar{flex:0 0 auto;gap:5px}
+  #selection-toggle,.selection-toolbar button{min-height:32px;padding:6px 9px;font-size:10px}
+  .selection-toolbar #selection-count{font-size:10px}
+  .selection-status{font-size:9px}
   .select-toggle{top:6px;left:6px;width:27px;height:27px}
 }
