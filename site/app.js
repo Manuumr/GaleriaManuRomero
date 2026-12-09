@@ -13,7 +13,7 @@ function parseDriveFolder(value) {
 }
 
 const PROJECTS_KEY = 'manu-gallery-active-projects';
-const DEFAULT_COVER_SETTINGS = { focusX: 50, focusY: 43, textPosition: 'bottom-left', titleScale: 100, infoScale: 100, titleSpacing: 0, titleColor: '#ffffff', infoColor: '#ffffff', overlay: 48, font: 'playfair' };
+const DEFAULT_COVER_SETTINGS = { focusX: 50, focusY: 43, mobileFocusX: 50, mobileFocusY: 43, textPosition: 'bottom-left', titleScale: 100, infoScale: 100, titleSpacing: 0, titleColor: '#ffffff', infoColor: '#ffffff', overlay: 48, font: 'playfair' };
 const TEXT_FONTS = new Set(['playfair','cormorant','sans']);
 const TEXT_POSITIONS = new Set(['top-left','top-center','top-right','center-left','center-center','center-right','bottom-left','bottom-center','bottom-right']);
 function coverSettings(value = {}) {
@@ -25,6 +25,8 @@ function coverSettings(value = {}) {
   return {
     focusX: numeric(value.focusX, 50, 0, 100),
     focusY: numeric(value.focusY, 43, 0, 100),
+    mobileFocusX: numeric(value.mobileFocusX, numeric(value.focusX, 50, 0, 100), 0, 100),
+    mobileFocusY: numeric(value.mobileFocusY, numeric(value.focusY, 43, 0, 100), 0, 100),
     textPosition: TEXT_POSITIONS.has(value.textPosition) ? value.textPosition : 'bottom-left',
     titleScale: numeric(value.titleScale ?? value.textScale, 100, 20, 140),
     infoScale: numeric(value.infoScale, 100, 20, 140),
@@ -36,7 +38,7 @@ function coverSettings(value = {}) {
   };
 }
 function settingsFromUrl(query) {
-  return coverSettings({ focusX: query.get('cx'), focusY: query.get('cy'), textPosition: query.get('tp'), titleScale: query.get('tt') ?? query.get('ts'), infoScale: query.get('ti'), titleSpacing: query.get('tl'), titleColor: query.get('tc'), infoColor: query.get('ic'), overlay: query.get('ov'), font: query.get('tf') });
+  return coverSettings({ focusX: query.get('cx'), focusY: query.get('cy'), mobileFocusX: query.get('mx'), mobileFocusY: query.get('my'), textPosition: query.get('tp'), titleScale: query.get('tt') ?? query.get('ts'), infoScale: query.get('ti'), titleSpacing: query.get('tl'), titleColor: query.get('tc'), infoColor: query.get('ic'), overlay: query.get('ov'), font: query.get('tf') });
 }
 
 function activeProjects() {
@@ -55,6 +57,9 @@ function projectLink(project) {
   const settings = coverSettings(project.coverSettings);
   link.searchParams.set('cx', String(settings.focusX));
   link.searchParams.set('cy', String(settings.focusY));
+  link.searchParams.set('mx', String(settings.mobileFocusX));
+  link.searchParams.set('my', String(settings.mobileFocusY));
+  if (project.coverId) link.searchParams.set('cover', project.coverId);
   link.searchParams.set('tp', settings.textPosition);
   link.searchParams.set('tt', String(settings.titleScale));
   link.searchParams.set('ti', String(settings.infoScale));
@@ -80,6 +85,9 @@ function renderActiveProjects() {
   list.innerHTML = projects.length ? projects.map(project => {
     const cover = project.coverId ? imageUrl(project.coverId, 1000, project.coverResourceKey || project.resourceKey) : '';
     const settings = coverSettings(project.coverSettings);
+    const candidates = Array.isArray(project.coverOptions) && project.coverOptions.length ? project.coverOptions : (project.coverId ? [{ id: project.coverId, name: 'Portada', resourceKey: project.coverResourceKey || project.resourceKey }] : []);
+    const coverChoiceOptions = candidates.map(option => `<option value="${escapeHtml(option.id)}" ${option.id === project.coverId ? 'selected' : ''}>${escapeHtml(option.name)}</option>`).join('');
+    const coverPreviewSrc = cover ? imageUrl(project.coverId, 1200, project.coverResourceKey || project.resourceKey) : '';
     return `<article class="project-card">
       <a class="project-preview" href="${escapeHtml(projectLink(project))}" target="_blank" rel="noopener">
         ${cover ? `<img src="${escapeHtml(cover)}" alt="" loading="lazy" decoding="async" style="object-position:${settings.focusX}% ${settings.focusY}%">` : '<span class="project-no-cover">Manu Romero</span>'}
@@ -92,13 +100,23 @@ function renderActiveProjects() {
       </div></div>
       <section class="cover-editor" data-editor-for="${escapeHtml(project.id)}" hidden>
         <h4>Ajustar diseño de portada</h4>
-        <div class="cover-editor-preview" data-text-x="${settings.textPosition.split('-')[1]}" data-text-y="${settings.textPosition.split('-')[0]}" data-font="${settings.font}" style="--cover-focus-x:${settings.focusX}%;--cover-focus-y:${settings.focusY}%;--cover-title-scale:${settings.titleScale / 100};--cover-info-scale:${settings.infoScale / 100};--cover-title-spacing:${settings.titleSpacing}px;--cover-title-color:${settings.titleColor};--cover-info-color:${settings.infoColor};--cover-overlay:${settings.overlay / 100}">
-          ${cover ? `<img src="${escapeHtml(cover)}" alt="" loading="lazy" decoding="async">` : ''}
-          <div class="cover-editor-scrim"></div><div class="editor-preview-text"><strong>${escapeHtml(project.name)}</strong><small>106 fotografías · 0 favoritas</small></div>
+
+        <label class="cover-select cover-choice"><span>Fotografía de portada</span><select data-cover-choice>${coverChoiceOptions}</select></label>
+        <div class="cover-editor-previews">
+          <div class="cover-preview-option"><span>Ordenador · panorámica</span><div class="cover-editor-preview cover-preview-desktop" data-device="desktop" data-text-x="${settings.textPosition.split('-')[1]}" data-text-y="${settings.textPosition.split('-')[0]}" data-font="${settings.font}" style="--cover-focus-x:${settings.focusX}%;--cover-focus-y:${settings.focusY}%;--cover-title-scale:${settings.titleScale / 100};--cover-info-scale:${settings.infoScale / 100};--cover-title-spacing:${settings.titleSpacing}px;--cover-title-color:${settings.titleColor};--cover-info-color:${settings.infoColor};--cover-overlay:${settings.overlay / 100}">
+            ${coverPreviewSrc ? `<img data-cover-preview src="${escapeHtml(coverPreviewSrc)}" alt="" loading="lazy" decoding="async">` : ''}<div class="cover-editor-scrim"></div><div class="editor-preview-text"><strong>${escapeHtml(project.name)}</strong><small>106 fotografías · 0 favoritas</small></div>
+          </div></div>
+          <div class="cover-preview-option"><span>Móvil · vertical</span><div class="cover-editor-preview cover-preview-mobile" data-device="mobile" data-text-x="${settings.textPosition.split('-')[1]}" data-text-y="${settings.textPosition.split('-')[0]}" data-font="${settings.font}" style="--cover-focus-x:${settings.mobileFocusX}%;--cover-focus-y:${settings.mobileFocusY}%;--cover-title-scale:${settings.titleScale / 100};--cover-info-scale:${settings.infoScale / 100};--cover-title-spacing:${settings.titleSpacing}px;--cover-title-color:${settings.titleColor};--cover-info-color:${settings.infoColor};--cover-overlay:${settings.overlay / 100}">
+            ${coverPreviewSrc ? `<img data-cover-preview src="${escapeHtml(coverPreviewSrc)}" alt="" loading="lazy" decoding="async">` : ''}<div class="cover-editor-scrim"></div><div class="editor-preview-text"><strong>${escapeHtml(project.name)}</strong><small>106 fotografías · 0 favoritas</small></div>
+          </div></div>
         </div>
-        <fieldset class="editor-group"><legend>Encuadre de la portada</legend>
+        <fieldset class="editor-group"><legend>Encuadre · ordenador</legend>
           <label class="cover-range"><span>Horizontal <output data-output="focusX">${settings.focusX}%</output></span><input type="range" min="0" max="100" value="${settings.focusX}" data-setting="focusX"></label>
           <label class="cover-range"><span>Vertical <output data-output="focusY">${settings.focusY}%</output></span><input type="range" min="0" max="100" value="${settings.focusY}" data-setting="focusY"></label>
+        </fieldset>
+        <fieldset class="editor-group"><legend>Encuadre · móvil</legend>
+          <label class="cover-range"><span>Horizontal <output data-output="mobileFocusX">${settings.mobileFocusX}%</output></span><input type="range" min="0" max="100" value="${settings.mobileFocusX}" data-setting="mobileFocusX"></label>
+          <label class="cover-range"><span>Vertical <output data-output="mobileFocusY">${settings.mobileFocusY}%</output></span><input type="range" min="0" max="100" value="${settings.mobileFocusY}" data-setting="mobileFocusY"></label>
         </fieldset>
         <fieldset class="editor-group"><legend>Tipografía y disposición</legend>
           <label class="cover-select"><span>Estilo</span><select data-setting="font"><option value="playfair" ${settings.font==='playfair'?'selected':''}>Editorial</option><option value="cormorant" ${settings.font==='cormorant'?'selected':''}>Clásica</option><option value="sans" ${settings.font==='sans'?'selected':''}>Minimalista</option></select></label>
@@ -120,33 +138,95 @@ function renderActiveProjects() {
     </article>`;
   }).join('') : '<p class="projects-empty">Aquí aparecerán las galerías que generes en este navegador.</p>';
 
-  list.querySelectorAll('[data-adjust-project]').forEach(button => button.addEventListener('click', () => {
+  list.querySelectorAll('[data-adjust-project]').forEach(button => button.addEventListener('click', async () => {
+    const project = projects.find(item => item.id === button.dataset.adjustProject);
     const panel = [...list.querySelectorAll('.cover-editor')].find(item => item.dataset.editorFor === button.dataset.adjustProject);
-    if (!panel) return;
+    if (!project || !panel) return;
+    if (!Array.isArray(project.coverOptions) || !project.coverOptions.length) {
+      button.disabled = true;
+      button.textContent = 'Cargando fotos…';
+      try {
+        const root = { id: project.id, resourceKey: project.resourceKey || '' };
+        const rootEntries = await listFolderContents(root);
+        const files = rootEntries.filter(file => file.mimeType?.startsWith('image/')).map(file => photoFromDriveFile(file, root));
+        const childFolders = rootEntries.filter(file => file.mimeType === 'application/vnd.google-apps.folder')
+          .sort((a,b) => a.name.localeCompare(b.name, 'es', { numeric:true, sensitivity:'base' }));
+        for (const child of childFolders) {
+          const childFolder = { id: child.id, resourceKey: child.resourceKey || '' };
+          const contents = await listFolderContents(childFolder);
+          files.push(...contents.filter(file => file.mimeType?.startsWith('image/')).map(file => photoFromDriveFile(file, childFolder)));
+        }
+        project.coverOptions = files.map(photo => ({ id: photo.id, name: photo.name, resourceKey: photo.resourceKey || '', width: photo.width, height: photo.height }));
+        saveProject(project);
+        renderActiveProjects();
+        const refreshedButton = list.querySelector(`[data-adjust-project="${project.id}"]`);
+        const refreshedPanel = [...list.querySelectorAll('.cover-editor')].find(item => item.dataset.editorFor === project.id);
+        if (refreshedButton && refreshedPanel) {
+          refreshedPanel.hidden = false;
+          refreshedButton.setAttribute('aria-expanded', 'true');
+        }
+      } catch (problem) {
+        button.disabled = false;
+        button.textContent = 'Ajustar portada';
+        const status = document.querySelector('#form-error');
+        if (status) status.textContent = problem.message || 'No se pudieron cargar las fotos de esta carpeta.';
+      }
+      return;
+    }
     panel.hidden = !panel.hidden;
     button.setAttribute('aria-expanded', String(!panel.hidden));
   }));
   list.querySelectorAll('.cover-editor').forEach(panel => {
     const project = projects.find(item => item.id === panel.dataset.editorFor);
     if (!project) return;
-    const preview = panel.querySelector('.cover-editor-preview');
+    const candidates = Array.isArray(project.coverOptions) ? project.coverOptions : [];
+    const previews = [...panel.querySelectorAll('.cover-editor-preview')];
     const syncPreview = () => {
       const current = coverSettings(Object.fromEntries([...panel.querySelectorAll('[data-setting]')].map(control => [control.dataset.setting, control.value])));
-      preview.style.setProperty('--cover-focus-x', `${current.focusX}%`);
-      preview.style.setProperty('--cover-focus-y', `${current.focusY}%`);
-      preview.style.setProperty('--cover-title-scale', String(current.titleScale / 100));
-      preview.style.setProperty('--cover-info-scale', String(current.infoScale / 100));
-      preview.style.setProperty('--cover-title-spacing', `${current.titleSpacing}px`);
-      preview.style.setProperty('--cover-title-color', current.titleColor);
-      preview.style.setProperty('--cover-info-color', current.infoColor);
-      preview.style.setProperty('--cover-overlay', String(current.overlay / 100));
-      preview.dataset.font = current.font;
-      preview.dataset.textX = current.textPosition.split('-')[1];
-      preview.dataset.textY = current.textPosition.split('-')[0];
-      preview.querySelector('img')?.style.setProperty('object-position', `${current.focusX}% ${current.focusY}%`);
-      for (const key of ['focusX','focusY','titleScale','infoScale','titleSpacing','overlay']) panel.querySelector(`[data-output="${key}"]`).textContent = `${current[key]}%`;
+      previews.forEach(item => {
+        const focusX = item.dataset.device === 'mobile' ? current.mobileFocusX : current.focusX;
+        const focusY = item.dataset.device === 'mobile' ? current.mobileFocusY : current.focusY;
+        item.style.setProperty('--cover-focus-x', `${focusX}%`);
+        item.style.setProperty('--cover-focus-y', `${focusY}%`);
+        item.style.setProperty('--cover-title-scale', String(current.titleScale / 100));
+        item.style.setProperty('--cover-info-scale', String(current.infoScale / 100));
+        item.style.setProperty('--cover-title-spacing', `${current.titleSpacing}px`);
+        item.style.setProperty('--cover-title-color', current.titleColor);
+        item.style.setProperty('--cover-info-color', current.infoColor);
+        item.style.setProperty('--cover-overlay', String(current.overlay / 100));
+        item.dataset.font = current.font;
+        item.dataset.textX = current.textPosition.split('-')[1];
+        item.dataset.textY = current.textPosition.split('-')[0];
+        item.querySelector('img')?.style.setProperty('object-position', `${focusX}% ${focusY}%`);
+      });
+      for (const key of ['focusX','focusY','mobileFocusX','mobileFocusY','titleScale','infoScale','titleSpacing','overlay']) panel.querySelector(`[data-output="${key}"]`).textContent = `${current[key]}%`;
       return current;
     };
+    const coverChoice = panel.querySelector('[data-cover-choice]');
+    coverChoice?.addEventListener('change', () => {
+      const chosen = candidates.find(option => option.id === coverChoice.value);
+      if (!chosen) return;
+      project.coverId = chosen.id;
+      project.coverResourceKey = chosen.resourceKey || project.resourceKey || '';
+      const source = imageUrl(chosen.id, 1200, project.coverResourceKey);
+      previews.forEach(item => {
+        let image = item.querySelector('img[data-cover-preview]');
+        if (!image) {
+          image = document.createElement('img');
+          image.dataset.coverPreview = '';
+          image.alt = '';
+          image.loading = 'lazy';
+          image.decoding = 'async';
+          item.prepend(image);
+        }
+        image.src = source;
+      });
+      const card = panel.closest('.project-card');
+      const cardImage = card.querySelector('.project-preview img');
+      if (cardImage) cardImage.src = imageUrl(chosen.id, 1000, project.coverResourceKey);
+      card.querySelector('.project-preview').href = projectLink(project);
+      panel.querySelector('.editor-status').textContent = 'Nueva imagen previsualizada. Guarda los ajustes para conservarla.';
+    });
     panel.querySelectorAll('[data-setting]').forEach(control => {
       control.addEventListener('input', syncPreview);
       control.addEventListener('change', syncPreview);
@@ -216,6 +296,7 @@ function showStart(error = '') {
         name: gallery.name,
         coverId: cover?.id || '',
         coverResourceKey: cover?.resourceKey || folder.resourceKey || '',
+        coverOptions: [...(gallery.cover ? [gallery.cover] : []), ...gallery.photos].map(photo => ({ id: photo.id, name: photo.name, resourceKey: photo.resourceKey || '', width: photo.width, height: photo.height })),
         coverSettings: { ...DEFAULT_COVER_SETTINGS }
       };
       saveProject(project);
@@ -289,6 +370,11 @@ async function loadGallery(folder) {
   }
 
   if (!cover) cover = loosePhotos[0] || sections.flatMap(section => section.photos)[0] || null;
+  const requestedCover = params.get('cover');
+  if (requestedCover) {
+    const candidate = [cover, ...sections.flatMap(section => section.photos)].find(photo => photo?.id === requestedCover);
+    if (candidate) cover = candidate;
+  }
   if (cover) for (const section of sections) section.photos = section.photos.filter(photo => photo.id !== cover.id);
   return { name: metadata.name || 'Galería', sections, photos: sections.flatMap(section => section.photos), cover };
 }
@@ -346,7 +432,7 @@ function originalUrl(id, resourceKey) {
 
 function arrangeMosaic(photos, grid = document.querySelector('.grid')) {
   if (!grid) return [];
-  const cards = [...grid.querySelectorAll('.tile')];
+  const cards = [...grid.querySelectorAll('.tile')].sort((a, b) => Number(a.dataset.gridOrder) - Number(b.dataset.gridOrder));
   const columnsCount = window.matchMedia('(max-width: 600px)').matches ? 2
     : window.matchMedia('(max-width: 900px)').matches ? 3 : 4;
   const styles = getComputedStyle(grid);
@@ -400,19 +486,19 @@ function renderGallery(gallery, folder, preferences = DEFAULT_COVER_SETTINGS) {
   const photoIds = new Set(photos.map((photo) => photo.id));
   favorites = new Set([...favorites].filter((id) => photoIds.has(id)));
   const [textY, textX] = settings.textPosition.split('-');
-  const coverStyle = `style="--cover-focus-x:${settings.focusX}%;--cover-focus-y:${settings.focusY}%;--cover-title-scale:${settings.titleScale / 100};--cover-info-scale:${settings.infoScale / 100};--cover-title-spacing:${settings.titleSpacing}px;--cover-title-color:${settings.titleColor};--cover-info-color:${settings.infoColor};--cover-overlay:${settings.overlay / 100}" data-font="${settings.font}" data-text-x="${textX}" data-text-y="${textY}"`;
+  const coverStyle = `style="--cover-focus-x:${settings.focusX}%;--cover-focus-y:${settings.focusY}%;--cover-mobile-focus-x:${settings.mobileFocusX}%;--cover-mobile-focus-y:${settings.mobileFocusY}%;--cover-title-scale:${settings.titleScale / 100};--cover-info-scale:${settings.infoScale / 100};--cover-title-spacing:${settings.titleSpacing}px;--cover-title-color:${settings.titleColor};--cover-info-color:${settings.infoColor};--cover-overlay:${settings.overlay / 100}" data-font="${settings.font}" data-text-x="${textX}" data-text-y="${textY}"`;
   const coverMarkup = cover
     ? `<section class="hero hero-gallery hero-with-cover" ${coverStyle}><img class="cover-image" src="${escapeHtml(imageUrl(cover.id, 2400, cover.resourceKey || folder.resourceKey))}" alt="${escapeHtml(gallery.name)}"><div class="cover-scrim"></div><div class="hero-content"><h1>${escapeHtml(gallery.name)}</h1><p class="count">${photos.length} fotografías <span aria-hidden="true">·</span> <span id="favorite-count">${favorites.size} favoritas</span></p></div></section>`
     : `<section class="hero hero-gallery hero-no-cover" ${coverStyle}><div class="hero-content"><h1>${escapeHtml(gallery.name)}</h1><p class="count">${photos.length} fotografías <span aria-hidden="true">·</span> <span id="favorite-count">${favorites.size} favoritas</span></p></div></section>`;
   const photosMarkup = photos.length
-    ? sections.map((section, sectionIndex) => `<section class="gallery-section" data-section-index="${sectionIndex}">${section.name ? `<h2>${escapeHtml(section.name)}</h2>` : ''}<div class="grid">${section.photos.map((photo) => {
+    ? sections.map((section, sectionIndex) => `<section class="gallery-section" data-section-index="${sectionIndex}">${section.name ? `<h2>${escapeHtml(section.name)}</h2>` : ''}<div class="grid">${section.photos.map((photo, sectionPhotoIndex) => {
         const isFavorite = favorites.has(photo.id);
         const cdnThumb = photo.thumbnailLink.replace(/=s\\d+$/, '=w640');
         const thumb = cdnThumb || imageUrl(photo.id, 640, photo.resourceKey || folder.resourceKey);
         const fallback = new URL(originalUrl(photo.id, photo.resourceKey || folder.resourceKey));
         fallback.searchParams.set('export', 'view');
         const index = photo.galleryIndex;
-        return `<article class="tile"><button class="photo-open" data-index="${index}" aria-label="Abrir fotografía ${index + 1}"><img width="${photo.width}" height="${photo.height}" decoding="async" data-src="${escapeHtml(thumb)}" data-fallback="${escapeHtml(fallback.toString())}" alt="${escapeHtml(photo.name)}"></button><button class="select-toggle" type="button" data-select-index="${index}" aria-label="Seleccionar fotografía ${index + 1}" aria-pressed="false"><span aria-hidden="true">✓</span></button><button class="favorite-toggle${isFavorite ? ' is-favorite' : ''}" type="button" data-favorite-index="${index}" aria-label="${isFavorite ? 'Quitar de favoritos' : 'Añadir a favoritos'}: ${escapeHtml(photo.name)}" aria-pressed="${isFavorite}"><span aria-hidden="true">${isFavorite ? '♥' : '♡'}</span></button></article>`;
+        return `<article class="tile" data-grid-order="${sectionPhotoIndex}"><button class="photo-open" data-index="${index}" aria-label="Abrir fotografía ${index + 1}"><img width="${photo.width}" height="${photo.height}" decoding="async" data-src="${escapeHtml(thumb)}" data-fallback="${escapeHtml(fallback.toString())}" alt="${escapeHtml(photo.name)}"></button><button class="select-toggle" type="button" data-select-index="${index}" aria-label="Seleccionar fotografía ${index + 1}" aria-pressed="false"><span aria-hidden="true">✓</span></button><button class="favorite-toggle${isFavorite ? ' is-favorite' : ''}" type="button" data-favorite-index="${index}" aria-label="${isFavorite ? 'Quitar de favoritos' : 'Añadir a favoritos'}: ${escapeHtml(photo.name)}" aria-pressed="${isFavorite}"><span aria-hidden="true">${isFavorite ? '♥' : '♡'}</span></button></article>`;
       }).join('')}</div></section>`).join('')
     : '<p class="empty-photos">La portada está lista. Esta carpeta todavía no tiene más fotografías.</p>';
   app.innerHTML = `${coverMarkup}${photosMarkup}<div class="viewer" id="viewer" hidden><div class="viewerbar"><span id="position"></span><button id="viewer-favorite" type="button"></button><button id="close">Cerrar</button></div><img id="large" alt=""><div class="controls"><button id="prev" aria-label="Anterior">←</button><a id="single" target="_blank" rel="noopener">Descargar original</a><button id="next" aria-label="Siguiente">→</button></div></div>`;
@@ -429,7 +515,11 @@ function renderGallery(gallery, folder, preferences = DEFAULT_COVER_SETTINGS) {
   const selectionStatus = document.querySelector('#selection-status');
   const mosaicImages = sections.flatMap((section, index) => arrangeMosaic(section.photos, document.querySelectorAll('.gallery-section')[index]?.querySelector('.grid')));
   let mosaicFrame = 0;
+  let lastMosaicWidth = window.innerWidth;
   window.addEventListener('resize', () => {
+    const nextWidth = window.innerWidth;
+    if (nextWidth === lastMosaicWidth) return;
+    lastMosaicWidth = nextWidth;
     window.cancelAnimationFrame(mosaicFrame);
     mosaicFrame = window.requestAnimationFrame(() => sections.forEach((section, index) => arrangeMosaic(section.photos, document.querySelectorAll('.gallery-section')[index]?.querySelector('.grid'))));
   }, { passive: true });
