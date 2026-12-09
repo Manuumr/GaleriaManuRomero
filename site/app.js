@@ -339,7 +339,7 @@ async function listFolderContents(folder) {
 }
 
 function photoFromDriveFile(file, folder) {
-  return { id: file.id, name: file.name, resourceKey: file.resourceKey || '', thumbnailLink: file.thumbnailLink || '', width: file.imageMediaMetadata?.width || 4, height: file.imageMediaMetadata?.height || 3 };
+  return { id: file.id, name: file.name, resourceKey: file.resourceKey || folder.resourceKey || '', thumbnailLink: file.thumbnailLink || '', width: file.imageMediaMetadata?.width || 4, height: file.imageMediaMetadata?.height || 3 };
 }
 
 async function loadGallery(folder) {
@@ -370,10 +370,20 @@ async function loadGallery(folder) {
   }
 
   if (!cover) cover = loosePhotos[0] || sections.flatMap(section => section.photos)[0] || null;
+  const defaultCover = cover;
   const requestedCover = params.get('cover');
   if (requestedCover) {
     const candidate = [cover, ...sections.flatMap(section => section.photos)].find(photo => photo?.id === requestedCover);
-    if (candidate) cover = candidate;
+    if (candidate) {
+      if (defaultCover && defaultCover.id !== candidate.id && /^cover(?:\.[^.]+)?$/i.test(defaultCover.name) &&
+          !sections.some(section => section.photos.some(photo => photo.id === defaultCover.id))) {
+        let looseSection = sections.find(section => !section.name);
+        if (!looseSection) { looseSection = { name: '', photos: [] }; sections.unshift(looseSection); }
+        looseSection.photos.push(defaultCover);
+        looseSection.photos.sort((a, b) => a.name.localeCompare(b.name, 'es', { numeric: true, sensitivity: 'base' }));
+      }
+      cover = candidate;
+    }
   }
   if (cover) for (const section of sections) section.photos = section.photos.filter(photo => photo.id !== cover.id);
   return { name: metadata.name || 'Galería', sections, photos: sections.flatMap(section => section.photos), cover };
