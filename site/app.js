@@ -431,7 +431,7 @@ function renderGallery(gallery, folder, preferences = DEFAULT_COVER_SETTINGS) {
   let mosaicFrame = 0;
   window.addEventListener('resize', () => {
     window.cancelAnimationFrame(mosaicFrame);
-    mosaicFrame = window.requestAnimationFrame(() => arrangeMosaic(photos));
+    mosaicFrame = window.requestAnimationFrame(() => sections.forEach((section, index) => arrangeMosaic(section.photos, document.querySelectorAll('.gallery-section')[index]?.querySelector('.grid'))));
   }, { passive: true });
   loadDeferredImages(mosaicImages);
   function updateSelectionUI() {
