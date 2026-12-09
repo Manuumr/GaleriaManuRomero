@@ -449,6 +449,8 @@ function renderGallery(gallery, folder, preferences = DEFAULT_COVER_SETTINGS) {
       const isSelected = selectedPhotos.has(index);
       button.classList.toggle('is-selected', isSelected);
       button.setAttribute('aria-pressed', String(isSelected));
+      const marker = button.querySelector('span');
+      if (marker) marker.textContent = isSelected ? '✓' : '';
       button.setAttribute('aria-label', (isSelected ? 'Quitar selección de' : 'Seleccionar') + ' fotografía ' + (index + 1));
       button.closest('.tile')?.classList.toggle('is-selected', isSelected);
     });
