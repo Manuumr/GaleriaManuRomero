@@ -394,6 +394,8 @@ function renderGallery(gallery, folder, preferences = DEFAULT_COVER_SETTINGS) {
   if (!photos.length && !cover) { app.innerHTML = '<p class="state">Esta carpeta todavía no contiene fotografías compatibles.</p>'; return; }
   const favoriteStorageKey = `gallery-favorites-${folder.id}`;
   let favorites = new Set();
+  const selectedPhotos = new Set();
+  let selectionMode = false;
   try { favorites = new Set(JSON.parse(localStorage.getItem(favoriteStorageKey) || '[]')); } catch {}
   const photoIds = new Set(photos.map((photo) => photo.id));
   favorites = new Set([...favorites].filter((id) => photoIds.has(id)));
@@ -410,10 +412,10 @@ function renderGallery(gallery, folder, preferences = DEFAULT_COVER_SETTINGS) {
         const fallback = new URL(originalUrl(photo.id, photo.resourceKey || folder.resourceKey));
         fallback.searchParams.set('export', 'view');
         const index = photo.galleryIndex;
-        return `<article class="tile"><button class="photo-open" data-index="${index}" aria-label="Abrir fotografía ${index + 1}"><img width="${photo.width}" height="${photo.height}" decoding="async" data-src="${escapeHtml(thumb)}" data-fallback="${escapeHtml(fallback.toString())}" alt="${escapeHtml(photo.name)}"></button><button class="favorite-toggle${isFavorite ? ' is-favorite' : ''}" type="button" data-favorite-index="${index}" aria-label="${isFavorite ? 'Quitar de favoritos' : 'Añadir a favoritos'}: ${escapeHtml(photo.name)}" aria-pressed="${isFavorite}"><span aria-hidden="true">${isFavorite ? '♥' : '♡'}</span></button></article>`;
+        return `<article class="tile"><button class="photo-open" data-index="${index}" aria-label="Abrir fotografía ${index + 1}"><img width="${photo.width}" height="${photo.height}" decoding="async" data-src="${escapeHtml(thumb)}" data-fallback="${escapeHtml(fallback.toString())}" alt="${escapeHtml(photo.name)}"></button><button class="select-toggle" type="button" data-select-index="${index}" aria-label="Seleccionar fotografía ${index + 1}" aria-pressed="false"><span aria-hidden="true">✓</span></button><button class="favorite-toggle${isFavorite ? ' is-favorite' : ''}" type="button" data-favorite-index="${index}" aria-label="${isFavorite ? 'Quitar de favoritos' : 'Añadir a favoritos'}: ${escapeHtml(photo.name)}" aria-pressed="${isFavorite}"><span aria-hidden="true">${isFavorite ? '♥' : '♡'}</span></button></article>`;
       }).join('')}</div></section>`).join('')
     : '<p class="empty-photos">La portada está lista. Esta carpeta todavía no tiene más fotografías.</p>';
-  app.innerHTML = `${coverMarkup}<div class="gallery-actions"><a class="folder-link" href="https://drive.google.com/drive/folders/${encodeURIComponent(folder.id)}${folder.resourceKey ? `?resourcekey=${encodeURIComponent(folder.resourceKey)}` : ''}" target="_blank" rel="noopener">Ver y descargar originales en Drive</a></div>${photosMarkup}<div class="viewer" id="viewer" hidden><div class="viewerbar"><span id="position"></span><button id="viewer-favorite" type="button"></button><button id="close">Cerrar</button></div><img id="large" alt=""><div class="controls"><button id="prev" aria-label="Anterior">←</button><a id="single" target="_blank" rel="noopener">Descargar original</a><button id="next" aria-label="Siguiente">→</button></div></div>`;
+  app.innerHTML = `${coverMarkup}${photosMarkup}<div class="selection-toolbar" id="selection-toolbar" role="toolbar" aria-label="Acciones para las fotos seleccionadas" hidden><span id="selection-count">0 seleccionadas</span><button type="button" id="select-all">Seleccionar todas</button><button type="button" id="invert-selection">Invertir</button><button type="button" id="bulk-favorite">Añadir a favoritas</button><button type="button" id="bulk-download">Descargar seleccionadas</button><button type="button" id="cancel-selection">Cancelar</button><span class="selection-status" id="selection-status" role="status" aria-live="polite"></span></div><div class="viewer" id="viewer" hidden><div class="viewerbar"><span id="position"></span><button id="viewer-favorite" type="button"></button><button id="close">Cerrar</button></div><img id="large" alt=""><div class="controls"><button id="prev" aria-label="Anterior">←</button><a id="single" target="_blank" rel="noopener">Descargar original</a><button id="next" aria-label="Siguiente">→</button></div></div>`;
   const updateHeader = () => {
     const hero = document.querySelector('.hero-gallery');
     if (!hero) return;
@@ -421,6 +423,10 @@ function renderGallery(gallery, folder, preferences = DEFAULT_COVER_SETTINGS) {
   };
   updateHeader();
   window.addEventListener('scroll', updateHeader, { passive: true });
+  const selectionToggle = document.querySelector('#selection-toggle');
+  const selectionToolbar = document.querySelector('#selection-toolbar');
+  const selectionCount = document.querySelector('#selection-count');
+  const selectionStatus = document.querySelector('#selection-status');
   const mosaicImages = sections.flatMap((section, index) => arrangeMosaic(section.photos, document.querySelectorAll('.gallery-section')[index]?.querySelector('.grid')));
   let mosaicFrame = 0;
   window.addEventListener('resize', () => {
@@ -428,6 +434,83 @@ function renderGallery(gallery, folder, preferences = DEFAULT_COVER_SETTINGS) {
     mosaicFrame = window.requestAnimationFrame(() => arrangeMosaic(photos));
   }, { passive: true });
   loadDeferredImages(mosaicImages);
+  function updateSelectionUI() {
+    document.body.classList.toggle('selection-mode', selectionMode);
+    selectionToolbar.hidden = !selectionMode;
+    selectionToggle.textContent = selectionMode ? 'Cancelar' : 'Seleccionar';
+    selectionToggle.setAttribute('aria-pressed', String(selectionMode));
+    selectionCount.textContent = selectedPhotos.size + (selectedPhotos.size === 1 ? ' foto seleccionada' : ' fotos seleccionadas');
+    const allSelected = selectedPhotos.size === photos.length;
+    document.querySelector('#select-all').textContent = allSelected ? 'Quitar selección' : 'Seleccionar todas';
+    const allFavorite = selectedPhotos.size > 0 && [...selectedPhotos].every(index => favorites.has(photos[index].id));
+    document.querySelector('#bulk-favorite').textContent = allFavorite ? 'Quitar de favoritas' : 'Añadir a favoritas';
+    document.querySelectorAll('.select-toggle').forEach(button => {
+      const index = Number(button.dataset.selectIndex);
+      const isSelected = selectedPhotos.has(index);
+      button.classList.toggle('is-selected', isSelected);
+      button.setAttribute('aria-pressed', String(isSelected));
+      button.setAttribute('aria-label', (isSelected ? 'Quitar selección de' : 'Seleccionar') + ' fotografía ' + (index + 1));
+      button.closest('.tile')?.classList.toggle('is-selected', isSelected);
+    });
+  }
+  function toggleSelection(index) {
+    if (selectedPhotos.has(index)) selectedPhotos.delete(index);
+    else selectedPhotos.add(index);
+    selectionStatus.textContent = '';
+    updateSelectionUI();
+  }
+  selectionToggle.addEventListener('click', () => {
+    selectionMode = !selectionMode;
+    if (!selectionMode) selectedPhotos.clear();
+    selectionStatus.textContent = '';
+    updateSelectionUI();
+  });
+  document.querySelector('#cancel-selection').addEventListener('click', () => {
+    selectionMode = false;
+    selectedPhotos.clear();
+    selectionStatus.textContent = '';
+    updateSelectionUI();
+  });
+  document.querySelector('#select-all').addEventListener('click', () => {
+    if (selectedPhotos.size === photos.length) selectedPhotos.clear();
+    else photos.forEach((_, index) => selectedPhotos.add(index));
+    selectionStatus.textContent = '';
+    updateSelectionUI();
+  });
+  document.querySelector('#invert-selection').addEventListener('click', () => {
+    const next = new Set(photos.map((_, index) => index).filter(index => !selectedPhotos.has(index)));
+    selectedPhotos.clear();
+    next.forEach(index => selectedPhotos.add(index));
+    selectionStatus.textContent = '';
+    updateSelectionUI();
+  });
+  document.querySelector('#bulk-favorite').addEventListener('click', () => {
+    if (!selectedPhotos.size) { selectionStatus.textContent = 'Selecciona alguna fotografía primero.'; return; }
+    const remove = [...selectedPhotos].every(index => favorites.has(photos[index].id));
+    selectedPhotos.forEach(index => remove ? favorites.delete(photos[index].id) : favorites.add(photos[index].id));
+    try { localStorage.setItem(favoriteStorageKey, JSON.stringify([...favorites])); } catch {}
+    selectionStatus.textContent = remove ? 'Fotos quitadas de favoritas.' : 'Fotos añadidas a favoritas.';
+    updateFavorites();
+    updateSelectionUI();
+  });
+  document.querySelector('#bulk-download').addEventListener('click', () => {
+    if (!selectedPhotos.size) { selectionStatus.textContent = 'Selecciona alguna fotografía primero.'; return; }
+    const indices = [...selectedPhotos].sort((a, b) => a - b);
+    indices.forEach(index => {
+      const photo = photos[index];
+      const link = document.createElement('a');
+      link.href = originalUrl(photo.id, photo.resourceKey || folder.resourceKey);
+      link.target = '_blank';
+      link.rel = 'noopener';
+      link.setAttribute('aria-hidden', 'true');
+      link.style.position = 'fixed';
+      link.style.left = '-9999px';
+      document.body.append(link);
+      link.click();
+      link.remove();
+    });
+    selectionStatus.textContent = 'Se solicitaron ' + indices.length + ' descargas. Si el navegador las bloquea, permite varias descargas para esta página.';
+  });
   let current = 0;
   function updateFavorites() {
     document.querySelectorAll('.favorite-toggle').forEach((button) => {
@@ -466,7 +549,11 @@ function renderGallery(gallery, folder, preferences = DEFAULT_COVER_SETTINGS) {
     document.body.classList.add('viewer-open');
     updateFavorites();
   }
-  document.querySelectorAll('.photo-open').forEach((button) => button.addEventListener('click', () => open(Number(button.dataset.index))));
+  document.querySelectorAll('.photo-open').forEach(button => button.addEventListener('click', () => {
+    const index = Number(button.dataset.index);
+    if (selectionMode) toggleSelection(index); else open(index);
+  }));
+  document.querySelectorAll('.select-toggle').forEach(button => button.addEventListener('click', () => toggleSelection(Number(button.dataset.selectIndex))));
   document.querySelectorAll('.favorite-toggle').forEach((button) => button.addEventListener('click', () => toggleFavorite(Number(button.dataset.favoriteIndex))));
   document.querySelector('#viewer-favorite').onclick = () => toggleFavorite(current);
   document.querySelector('#close').onclick = () => { document.querySelector('#viewer').hidden = true; document.body.classList.remove('viewer-open'); document.querySelector('#large').src = ''; };
@@ -479,6 +566,7 @@ function renderGallery(gallery, folder, preferences = DEFAULT_COVER_SETTINGS) {
     if (event.key === 'ArrowRight') document.querySelector('#next').click();
   });
   updateFavorites();
+  updateSelectionUI();
 }
 
 const folder = parseDriveFolder(params.get('folder') || '');
