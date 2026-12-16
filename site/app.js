@@ -339,7 +339,10 @@ async function listFolderContents(folder) {
 }
 
 function photoFromDriveFile(file, folder) {
-  return { id: file.id, name: file.name, resourceKey: file.resourceKey || folder.resourceKey || '', thumbnailLink: file.thumbnailLink || '', width: file.imageMediaMetadata?.width || 4, height: file.imageMediaMetadata?.height || 3 };
+  const resourceKeys = [];
+  if (folder.resourceKey) resourceKeys.push(`${folder.id}/${folder.resourceKey}`);
+  if (file.resourceKey) resourceKeys.push(`${file.id}/${file.resourceKey}`);
+  return { id: file.id, name: file.name, resourceKey: file.resourceKey || folder.resourceKey || '', resourceKeys, thumbnailLink: file.thumbnailLink || '', width: file.imageMediaMetadata?.width || 4, height: file.imageMediaMetadata?.height || 3 };
 }
 
 async function loadGallery(folder) {
@@ -433,6 +436,100 @@ function loadDeferredImages(images = [...document.querySelectorAll('img[data-src
   loadNext();
 }
 
+const crc32Table = (() => {
+  const table = new Uint32Array(256);
+  for (let n = 0; n < 256; n += 1) {
+    let value = n;
+    for (let bit = 0; bit < 8; bit += 1) value = value & 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1;
+    table[n] = value >>> 0;
+  }
+  return table;
+})();
+function crc32(bytes) {
+  let crc = 0xffffffff;
+  for (let index = 0; index < bytes.length; index += 1) crc = crc32Table[(crc ^ bytes[index]) & 0xff] ^ (crc >>> 8);
+  return (crc ^ 0xffffffff) >>> 0;
+}
+function zipHeader(length, filenameLength, crc, size, offset = 0, central = false) {
+  const bytes = new Uint8Array(central ? 46 + filenameLength : 30 + filenameLength);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(0, central ? 0x02014b50 : 0x04034b50, true);
+  if (central) {
+    view.setUint16(4, 20, true); view.setUint16(6, 20, true);
+    view.setUint16(8, 0x0800, true); view.setUint16(10, 0, true);
+    view.setUint32(16, crc, true); view.setUint32(20, size, true); view.setUint32(24, size, true);
+    view.setUint16(28, filenameLength, true); view.setUint32(42, offset, true);
+  } else {
+    view.setUint16(4, 20, true); view.setUint16(6, 0x0800, true); view.setUint16(8, 0, true);
+    view.setUint32(14, crc, true); view.setUint32(18, size, true); view.setUint32(22, size, true);
+    view.setUint16(26, filenameLength, true);
+  }
+  return bytes;
+}
+function uniqueZipName(name, used) {
+  const safe = String(name || 'fotografia').replace(/[\\/<>:"|?*\\u0000-\\u001f]/g, '_').trim() || 'fotografia';
+  const dot = safe.lastIndexOf('.');
+  const base = dot > 0 ? safe.slice(0, dot) : safe;
+  const extension = dot > 0 ? safe.slice(dot) : '';
+  let candidate = safe;
+  let number = 2;
+  while (used.has(candidate.toLocaleLowerCase())) candidate = `${base} (${number++})${extension}`;
+  used.add(candidate.toLocaleLowerCase());
+  return candidate;
+}
+async function downloadSelectedZip(photos, folder, onProgress) {
+  const encoder = new TextEncoder();
+  const entries = [];
+  const usedNames = new Set();
+  let localOffset = 0;
+  for (let index = 0; index < photos.length; index += 1) {
+    const photo = photos[index];
+    onProgress(index + 1, photos.length, photo.name);
+    const url = new URL(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(photo.id)}`);
+    url.searchParams.set('alt', 'media');
+    url.searchParams.set('supportsAllDrives', 'true');
+    const headers = { 'X-Goog-Api-Key': apiKey };
+    const resourceKeys = Array.isArray(photo.resourceKeys) ? [...photo.resourceKeys] : [];
+    if (!resourceKeys.length && folder.resourceKey) resourceKeys.push(`${folder.id}/${folder.resourceKey}`);
+    if (resourceKeys.length) headers['X-Goog-Drive-Resource-Keys'] = [...new Set(resourceKeys)].join(',');
+    const response = await fetch(url, { headers });
+    if (!response.ok) {
+      const problem = await response.json().catch(() => ({}));
+      throw new Error(`No se pudo descargar «${photo.name}»: ${problem.error?.message || `Google Drive respondió ${response.status}`}.`);
+    }
+    const blob = await response.blob();
+    if (blob.size > 0xffffffff || localOffset + blob.size > 0xffffffff) throw new Error('La selección supera el tamaño máximo compatible para un ZIP en este navegador.');
+    const nameBytes = encoder.encode(uniqueZipName(photo.name, usedNames));
+    const checksum = crc32(new Uint8Array(await blob.arrayBuffer()));
+    const localHeader = zipHeader(0, nameBytes.length, checksum, blob.size);
+    localHeader.set(nameBytes, 30);
+    entries.push({ blob, nameBytes, checksum, size: blob.size, offset: localOffset, localHeader });
+    localOffset += localHeader.length + blob.size;
+  }
+  const centralParts = entries.map(entry => {
+    const header = zipHeader(0, entry.nameBytes.length, entry.checksum, entry.size, entry.offset, true);
+    header.set(entry.nameBytes, 46);
+    return header;
+  });
+  const centralSize = centralParts.reduce((total, part) => total + part.length, 0);
+  const end = new Uint8Array(22);
+  const endView = new DataView(end.buffer);
+  endView.setUint32(0, 0x06054b50, true);
+  endView.setUint16(8, entries.length, true); endView.setUint16(10, entries.length, true);
+  endView.setUint32(12, centralSize, true); endView.setUint32(16, localOffset, true);
+  const parts = [];
+  for (const entry of entries) parts.push(entry.localHeader, entry.blob);
+  parts.push(...centralParts, end);
+  const zip = new Blob(parts, { type: 'application/zip' });
+  const objectUrl = URL.createObjectURL(zip);
+  const link = document.createElement('a');
+  link.href = objectUrl;
+  link.download = 'fotos-seleccionadas.zip';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
+}
 function originalUrl(id, resourceKey) {
   const url = new URL('https://drive.google.com/uc');
   url.searchParams.set('export', 'download'); url.searchParams.set('id', id);
@@ -592,25 +689,19 @@ function renderGallery(gallery, folder, preferences = DEFAULT_COVER_SETTINGS) {
   document.querySelector('#bulk-download').addEventListener('click', async event => {
     if (!selectedPhotos.size) { selectionStatus.textContent = 'Selecciona alguna fotografía primero.'; return; }
     const indices = [...selectedPhotos].sort((a, b) => a - b);
+    const selected = indices.map(index => photos[index]);
     const button = event.currentTarget;
     button.disabled = true;
-    for (let position = 0; position < indices.length; position += 1) {
-      const photo = photos[indices[position]];
-      const link = document.createElement('a');
-      link.href = originalUrl(photo.id, photo.resourceKey || folder.resourceKey);
-      link.target = '_blank';
-      link.rel = 'noopener';
-      link.setAttribute('aria-hidden', 'true');
-      link.style.position = 'fixed';
-      link.style.left = '-9999px';
-      document.body.append(link);
-      link.click();
-      link.remove();
-      selectionStatus.textContent = 'Solicitando descarga ' + (position + 1) + ' de ' + indices.length + '…';
-      if (position < indices.length - 1) await new Promise(resolve => window.setTimeout(resolve, 900));
+    try {
+      await downloadSelectedZip(selected, folder, (position, total, name) => {
+        selectionStatus.textContent = `Preparando ZIP · ${position} de ${total}: ${name}`;
+      });
+      selectionStatus.textContent = `ZIP descargado con ${selected.length} ${selected.length === 1 ? 'fotografía original' : 'fotografías originales'}.`;
+    } catch (problem) {
+      selectionStatus.textContent = problem.message || 'No se pudo preparar la descarga. Vuelve a intentarlo.';
+    } finally {
+      button.disabled = false;
     }
-    button.disabled = false;
-    selectionStatus.textContent = 'Se solicitaron ' + indices.length + ' descargas. Si el navegador pregunta, permite varias descargas para esta página.';
   });
   let current = 0;
   function updateFavorites() {
