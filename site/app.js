@@ -589,11 +589,13 @@ function renderGallery(gallery, folder, preferences = DEFAULT_COVER_SETTINGS) {
     updateFavorites();
     updateSelectionUI();
   });
-  document.querySelector('#bulk-download').addEventListener('click', () => {
+  document.querySelector('#bulk-download').addEventListener('click', async event => {
     if (!selectedPhotos.size) { selectionStatus.textContent = 'Selecciona alguna fotografía primero.'; return; }
     const indices = [...selectedPhotos].sort((a, b) => a - b);
-    indices.forEach(index => {
-      const photo = photos[index];
+    const button = event.currentTarget;
+    button.disabled = true;
+    for (let position = 0; position < indices.length; position += 1) {
+      const photo = photos[indices[position]];
       const link = document.createElement('a');
       link.href = originalUrl(photo.id, photo.resourceKey || folder.resourceKey);
       link.target = '_blank';
@@ -604,8 +606,11 @@ function renderGallery(gallery, folder, preferences = DEFAULT_COVER_SETTINGS) {
       document.body.append(link);
       link.click();
       link.remove();
-    });
-    selectionStatus.textContent = 'Se solicitaron ' + indices.length + ' descargas. Si el navegador las bloquea, permite varias descargas para esta página.';
+      selectionStatus.textContent = 'Solicitando descarga ' + (position + 1) + ' de ' + indices.length + '…';
+      if (position < indices.length - 1) await new Promise(resolve => window.setTimeout(resolve, 900));
+    }
+    button.disabled = false;
+    selectionStatus.textContent = 'Se solicitaron ' + indices.length + ' descargas. Si el navegador pregunta, permite varias descargas para esta página.';
   });
   let current = 0;
   function updateFavorites() {
